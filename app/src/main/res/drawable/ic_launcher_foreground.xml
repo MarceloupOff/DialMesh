@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer 56K modem bezel -->
+    <path
+        android:fillColor="#111917"
+        android:strokeColor="#33FF66"
+        android:strokeWidth="2.4"
+        android:pathData="M26,34L82,34L82,74L26,74Z" />
+    <!-- Carrier waveform trace -->
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M32,54L40,54L45,42L51,66L57,40L63,64L68,54L76,54" />
+    <!-- Mesh relay nodes (A -> B -> C) -->
+    <path
+        android:fillColor="#33FF66"
+        android:pathData="M34,42m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path
+        android:fillColor="#FFB000"
+        android:pathData="M54,30m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
+    <path
+        android:fillColor="#33FF66"
+        android:pathData="M74,42m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <!-- Bottom status LEDs -->
+    <path
+        android:fillColor="#33FF66"
+        android:pathData="M34,68h8v3h-8z" />
+    <path
+        android:fillColor="#00E5FF"
+        android:pathData="M46,68h8v3h-8z" />
+    <path
+        android:fillColor="#FFB000"
+        android:pathData="M58,68h8v3h-8z" />
+    <path
+        android:fillColor="#FF3B30"
+        android:pathData="M70,68h6v3h-6z" />
+</vector>
