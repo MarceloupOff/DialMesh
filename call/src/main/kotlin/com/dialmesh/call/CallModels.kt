@@ -2,7 +2,6 @@ package com.dialmesh.call
 
 import com.dialmesh.audio.AudioLevelSnapshot
 import com.dialmesh.audio.AudioRouteType
-import com.dialmesh.audio.ModemPhase
 import com.dialmesh.codec.VoiceQualityTier
 import com.dialmesh.protocol.NodeId
 import com.dialmesh.protocol.SessionId
@@ -73,7 +72,9 @@ data class CallUiState(
     val securityLevel: SecurityLevel? = null,
     val safetyNumber: SafetyNumber? = null,
     val isPeerVerifiedByUser: Boolean = false,
-    val modemPhase: ModemPhase? = null,
+    val activeTransportLabel: String = "Bluetooth Classic RFCOMM",
+    val codecName: String = "Opus 1.5.2 (VoIP)",
+    val codecFecEnabled: Boolean = true,
     val callDurationSeconds: Long = 0L,
     val audioSampleRateHz: Int = 16_000,
     val currentBitrateBps: Int = 20_000,

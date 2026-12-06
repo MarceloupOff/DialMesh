@@ -92,3 +92,13 @@ Pour permettre à deux utilisateurs de vérifier visuellement ou oralement l'abs
 Par transparence d'ingénierie, il convient de distinguer le contenu chiffré des métadonnées de routage :
 - **Ce qu'un relais B ne peut JAMAIS voir ni altérer** : le son de la voix (Opus), le contenu de signalisation d'appel (nom affiché dans `CallRequestPayload`, paramètres négociés, motif de fin), les clés privées ou de session.
 - **Ce qu'un relais B observe nécessairement pour router sur RFCOMM** : l'identifiant pseudonyme `origin` (`NodeId` 16 octets), `destination` (`NodeId` 16 octets), `sessionId`, le `PacketType` externe (`HANDSHAKE` / `AUDIO`), la taille des trames et leur cadence temporelle.
+
+
+---
+
+## 10. Audit de sécurité des transports BLE & GATT (DialMesh 2.0)
+
+- **Annonces BLE non sensibles (8 octets)** : le PDU publicitaire BLE ne contient **jamais** de clé privée, de clé de session, ni de donnée audio. Seuls la version du format (`2`), un masque de capacités (`BluetoothCapabilityFlags`), les 4 premiers octets publics du `NodeId` (dérivé de `SHA-256(Ed25519Pub)`) et le ratio de slots RFCOMM sont diffusés.
+- **Cloisonnement GATT** : le service GATT DialMesh (`8f54d1a2-...`) est strictement limité à la lecture de métadonnées publiques (`Identity`, `Capabilities`, `Status`) et à une signalisation de contrôle bornée (`<= 512 octets`). Aucun flux vocal ni secret cryptographique ne transite en clair sur GATT.
+- **Intégrité du chiffrement vocal E2EE** : les appels vocaux continuent d'exiger le handshake authentifié 3 étapes (`Ed25519` + `X25519`) et le chiffrement `ChaCha20-Poly1305` (AAD 58 octets + anti-rejeu 128 paquets + rotation `HKDF-SHA256`) sur Bluetooth Classic RFCOMM.
+- **Zéro permission `INTERNET` et zéro localisation GPS** : vérifié automatiquement par `AppModuleTest` et par `aapt2 dump permissions` sur l'APK final.

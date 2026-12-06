@@ -1,39 +1,45 @@
 package com.dialmesh.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothConnected
+import androidx.compose.material.icons.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dialmesh.app.model.AppUiState
-import com.dialmesh.app.model.CallVisualPhase
-import com.dialmesh.app.model.PeerConnectivityBadge
 import com.dialmesh.app.model.PeerListItemUi
-import com.dialmesh.app.ui.components.DialMesh56kConsoleHeader
-import com.dialmesh.app.ui.components.HardwareActionButton
-import com.dialmesh.app.ui.components.HardwareButtonStyle
-import com.dialmesh.app.ui.components.LedIndicator
-import com.dialmesh.app.ui.components.StatusPill
-import com.dialmesh.app.ui.components.TerminalPanel
-import com.dialmesh.app.ui.theme.DialMeshColors
+import com.dialmesh.app.ui.components.MetricTile
+import com.dialmesh.app.ui.components.ModernSectionCard
+import com.dialmesh.app.ui.components.PrimaryActionButton
+import com.dialmesh.app.ui.components.SecondaryActionButton
+import com.dialmesh.app.ui.components.StatusChip
+import com.dialmesh.app.ui.components.technologyStatusColor
+import com.dialmesh.app.ui.theme.DialMeshPalette
 import com.dialmesh.bluetooth.AdapterRadioState
+import com.dialmesh.bluetooth.BluetoothTechnology
+import com.dialmesh.bluetooth.TechnologyStatus
 
 @Composable
 fun HomeScreen(
@@ -43,101 +49,31 @@ fun HomeScreen(
     onStartDiscovery: () -> Unit,
     onStopDiscovery: () -> Unit,
     onRequestDiscoverable: () -> Unit,
-    onSelectPeer: (String) -> Unit,
     onCallPeer: (PeerListItemUi) -> Unit,
     onNavigateToDevices: () -> Unit,
+    onNavigateToBluetooth: () -> Unit,
     onNavigateToCall: () -> Unit,
     onNavigateToRelay: () -> Unit,
+    onNavigateToDiagnostics: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val btOn = state.adapterState == AdapterRadioState.ON
-    val carrierActive = state.callUi.phase == CallVisualPhase.ACTIVE_ENCRYPTED
+    val hw = state.transportManagerState.hardwareProfile
+    val rfcommStatus = hw.statusOf(BluetoothTechnology.RFCOMM)
+    val bleStatus = hw.statusOf(BluetoothTechnology.BLE)
+    val gattStatus = hw.statusOf(BluetoothTechnology.GATT_CLIENT)
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val avgRtt = state.peers.mapNotNull { it.rttMs }.takeIf { it.isNotEmpty() }?.average()
+    val avgLoss = state.peers.mapNotNull { it.packetLossPercent }.takeIf { it.isNotEmpty() }?.average()
+    val preferredDialPeer = state.peers.firstOrNull { it.key == state.selectedDialTargetKey && it.canInitiateCall }
+        ?: state.peers.firstOrNull { it.canInitiateCall }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        DialMesh56kConsoleHeader(
-            localDisplayName = state.localDisplayName,
-            shortNodeId = state.localShortNodeId,
-            btActive = btOn,
-            isDiscovering = state.isDiscoveringBluetooth,
-            carrierLocked = carrierActive,
-            relayActive = state.relayState.userConsentEnabled,
-            e2eeReady = state.localNodeIdHex.isNotEmpty(),
-        )
-
-        // Active call return banner if user navigated away mid-call
-        if (state.callUi.isCallActiveOrPending) {
-            TerminalPanel(
-                title = "SESSION VOCALE EN COURS",
-                accentColor = DialMeshColors.PhosphorGreen,
-                trailingHeader = {
-                    StatusPill(
-                        text = state.callUi.phase.modemBaudLabel,
-                        accentColor = DialMeshColors.PhosphorGreen,
-                    )
-                },
-            ) {
-                Text(
-                    text = "Correspondant : ${state.callUi.peerDisplayName} (${state.callUi.peerShortId})",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DialMeshColors.TerminalWhite,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                HardwareActionButton(
-                    label = "REVENIR À L'ÉCRAN D'APPEL",
-                    onClick = onNavigateToCall,
-                    style = HardwareButtonStyle.PRIMARY_GREEN,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        // Runtime Bluetooth permission rationale card (Android 12+)
-        if (!state.permissions.hasBluetoothCore) {
-            TerminalPanel(
-                title = "AUTORISATIONS BLUETOOTH REQUISES",
-                accentColor = DialMeshColors.ModemAmber,
-            ) {
-                Text(
-                    text = "DialMesh utilise uniquement le Bluetooth Classic RFCOMM local (sans GPS, sans localisation et sans Internet) pour détecter et appeler les téléphones proches.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DialMeshColors.TerminalWhite,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                HardwareActionButton(
-                    label = "AUTORISER BLUETOOTH (SANS GPS)",
-                    onClick = onRequestBluetoothPermissions,
-                    style = HardwareButtonStyle.AMBER_WARNING,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        // Radio & Mesh Network Status Panel
-        TerminalPanel(
-            title = "STATUT BLUETOOTH & MAILLAGE RFCOMM",
-            trailingHeader = {
-                StatusPill(
-                    text = when (state.adapterState) {
-                        AdapterRadioState.ON -> if (state.isRfcommServerListening) "RFCOMM PRÊT" else "RADIO ON"
-                        AdapterRadioState.TURNING_ON -> "ACTIVATION…"
-                        AdapterRadioState.UNAVAILABLE -> "INDISPONIBLE"
-                        else -> "RADIO COUPÉE"
-                    },
-                    accentColor = when (state.adapterState) {
-                        AdapterRadioState.ON -> DialMeshColors.PhosphorGreen
-                        AdapterRadioState.TURNING_ON -> DialMeshColors.ModemAmber
-                        else -> DialMeshColors.CrimsonAlert
-                    },
-                )
-            },
-        ) {
+        // 1. Modern Brand Header
+        item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -145,185 +81,285 @@ fun HomeScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Liaisons directes : ${state.connectedDirectCount} / ${state.relayState.hardwareMaxConnections}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = DialMeshColors.TerminalWhite,
+                        text = "DialMesh",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = "Noeuds accessibles (direct + relais) : ${state.reachableTotalCount}",
+                        text = "${state.localDisplayName} • ID ${state.localShortNodeId}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = DialMeshColors.MutedPhosphor,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-
-                StatusPill(
-                    text = if (state.relayState.userConsentEnabled) "RELAIS ACTIF" else "RELAIS OFF",
-                    accentColor = if (state.relayState.userConsentEnabled) {
-                        DialMeshColors.ModemAmber
-                    } else {
-                        DialMeshColors.MutedPhosphor
+                StatusChip(
+                    label = when {
+                        state.connectedDirectCount > 0 -> "RFCOMM actif (${state.connectedDirectCount})"
+                        state.adapterState == AdapterRadioState.ON -> "Bluetooth prêt"
+                        else -> "Bluetooth inactif"
                     },
-                    modifier = Modifier.clickable { onNavigateToRelay() },
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Portée directe ~10–30 m par saut Bluetooth. Au-delà, une chaîne physique continue de téléphones ayant activé le Mode Relais est indispensable (aucun serveur distant).",
-                style = MaterialTheme.typography.bodyMedium,
-                color = DialMeshColors.MutedPhosphor,
-            )
-
-            if (state.isBluetoothSupported && !btOn) {
-                Spacer(modifier = Modifier.height(10.dp))
-                HardwareActionButton(
-                    label = "ACTIVER LA RADIO BLUETOOTH",
-                    onClick = onRequestEnableBluetooth,
-                    style = HardwareButtonStyle.AMBER_WARNING,
-                    modifier = Modifier.fillMaxWidth(),
+                    color = when {
+                        state.connectedDirectCount > 0 -> DialMeshPalette.SuccessGreen
+                        state.adapterState == AdapterRadioState.ON -> DialMeshPalette.ElectricBlueLight
+                        else -> DialMeshPalette.WarningAmber
+                    },
                 )
             }
         }
 
-        // Primary Action Console
-        TerminalPanel(title = "COMMANDES OPÉRATEUR 56K") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HardwareActionButton(
-                    label = if (state.isDiscoveringBluetooth) "STOP SCAN" else "RECHERCHER",
-                    onClick = if (state.isDiscoveringBluetooth) onStopDiscovery else onStartDiscovery,
-                    style = if (state.isDiscoveringBluetooth) {
-                        HardwareButtonStyle.AMBER_WARNING
-                    } else {
-                        HardwareButtonStyle.CYAN_ACTION
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                HardwareActionButton(
-                    label = "DÉTECTABLE",
-                    onClick = onRequestDiscoverable,
-                    style = HardwareButtonStyle.NEUTRAL_BEZEL,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val selectedPeer = state.peers.firstOrNull { it.key == state.selectedDialTargetKey }
-                    ?: state.peers.firstOrNull {
-                        it.connectivity == PeerConnectivityBadge.DIRECT_CONNECTED ||
-                            it.connectivity == PeerConnectivityBadge.REACHABLE_VIA_RELAY
-                    }
-                HardwareActionButton(
-                    label = if (selectedPeer != null) "APPELER ${selectedPeer.displayName.take(10)}" else "APPELER…",
-                    onClick = {
-                        if (selectedPeer != null) {
-                            onCallPeer(selectedPeer)
+        // 2. Permissions / Radio Action Card (only when needed)
+        if (!state.permissions.hasBluetoothCore || state.adapterState != AdapterRadioState.ON) {
+            item {
+                ModernSectionCard(
+                    title = if (!state.permissions.hasBluetoothCore) "Autorisations Bluetooth requises" else "Activer le Bluetooth",
+                    subtitle = "DialMesh fonctionne 100 % hors ligne par Bluetooth, sans Internet ni localisation.",
+                    icon = Icons.Rounded.Bluetooth,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (!state.permissions.hasBluetoothCore) {
+                            PrimaryActionButton(
+                                text = "Autoriser Bluetooth",
+                                onClick = onRequestBluetoothPermissions,
+                                icon = Icons.Rounded.Bluetooth,
+                                modifier = Modifier.weight(1f),
+                            )
                         } else {
-                            onNavigateToDevices()
+                            PrimaryActionButton(
+                                text = "Activer la radio",
+                                onClick = onRequestEnableBluetooth,
+                                icon = Icons.Rounded.Bluetooth,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
-                    },
-                    style = HardwareButtonStyle.PRIMARY_GREEN,
-                    modifier = Modifier.weight(1f),
-                )
-                HardwareActionButton(
-                    label = "PARAMÈTRES",
-                    onClick = onNavigateToSettings,
-                    style = HardwareButtonStyle.NEUTRAL_BEZEL,
-                    modifier = Modifier.weight(1f),
-                )
+                    }
+                }
             }
         }
 
-        // Accessible Peers Quick-Dial List
-        TerminalPanel(
-            title = "CORRESPONDANTS ACCESSIBLES (${state.peers.size})",
-            trailingHeader = {
-                Text(
-                    text = "VOIR TOUT >",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DialMeshColors.CyberCyan,
-                    modifier = Modifier.clickable { onNavigateToDevices() },
-                )
-            },
-        ) {
-            if (state.peers.isEmpty()) {
-                Text(
-                    text = "Aucun appareil détecté à portée Bluetooth.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DialMeshColors.TerminalWhite,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Appuyez sur RECHERCHER et assurez-vous que l'autre téléphone exécute DialMesh ou est en mode détectable à proximité.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = DialMeshColors.MutedPhosphor,
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.peers.take(5).forEach { peer ->
-                        val isSelected = peer.key == state.selectedDialTargetKey
+        // 3. Bluetooth & Multi-Transport Overview Card
+        item {
+            ModernSectionCard(
+                title = "État des transports Bluetooth",
+                subtitle = "Sélection intelligente Classic RFCOMM (voix) + BLE / GATT (découverte & contrôle)",
+                icon = Icons.Rounded.BluetoothConnected,
+                trailing = {
+                    SecondaryActionButton(
+                        text = "Détails",
+                        onClick = onNavigateToBluetooth,
+                    )
+                },
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StatusChip(
+                        label = "RFCOMM : ${rfcommStatus.frenchLabel}",
+                        color = technologyStatusColor(rfcommStatus),
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatusChip(
+                        label = "BLE : ${bleStatus.frenchLabel}",
+                        color = technologyStatusColor(bleStatus),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StatusChip(
+                        label = "GATT : ${gattStatus.frenchLabel}",
+                        color = technologyStatusColor(gattStatus),
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatusChip(
+                        label = if (state.relayState.userConsentEnabled) "Relais : Actif" else "Relais : Inactif",
+                        color = if (state.relayState.userConsentEnabled) DialMeshPalette.CyanAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        // 4. Network, Mesh & Audio Quality Metrics
+        item {
+            ModernSectionCard(
+                title = "Réseau Mesh & Qualité mesurée",
+                subtitle = "Communication autonome de proximité (~10–30 m par saut Bluetooth Classic)",
+                icon = Icons.Rounded.Hub,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MetricTile(
+                        label = "Nœuds disponibles",
+                        value = "${state.peers.size}",
+                        accent = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricTile(
+                        label = "Connectés RFCOMM",
+                        value = "${state.connectedDirectCount}",
+                        accent = if (state.connectedDirectCount > 0) DialMeshPalette.SuccessGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MetricTile(
+                        label = "Latence mesurée",
+                        value = avgRtt?.let { "${it.toInt()} ms" } ?: "—",
+                        accent = DialMeshPalette.CyanAccent,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MetricTile(
+                        label = "Audio / Codec",
+                        value = if (state.callUi.isCallActiveOrPending) {
+                            "${state.callUi.bitrateBps / 1000} kbps • ${state.callUi.activeAudioRoute.frenchLabel}"
+                        } else {
+                            "Opus ${state.settings.audioQuality.targetBitrateBps / 1000}k • Prêt"
+                        },
+                        accent = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (avgLoss != null) {
+                    Text(
+                        text = "Perte de paquets moyenne : ${"%.1f".format(avgLoss)} % • Nœuds joignables (Mesh) : ${state.reachableTotalCount}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        // 5. Active Call / Connection Banner Card
+        if (state.callUi.isCallActiveOrPending) {
+            item {
+                ModernSectionCard(
+                    title = "Appel en cours • ${state.callUi.peerDisplayName}",
+                    subtitle = "${state.callUi.phase.frenchLabel} • ${state.callUi.activeTransportLabel}",
+                    icon = Icons.Rounded.GraphicEq,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                ) {
+                    PrimaryActionButton(
+                        text = "Ouvrir l'écran d'appel",
+                        onClick = onNavigateToCall,
+                        icon = Icons.Rounded.Call,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        // 6. Primary Dashboard Actions
+        item {
+            ModernSectionCard(
+                title = "Actions rapides",
+                icon = Icons.Rounded.Router,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PrimaryActionButton(
+                        text = if (state.isDiscoveringBluetooth || state.isBleScanning) "Arrêter scan" else "Scanner",
+                        onClick = if (state.isDiscoveringBluetooth || state.isBleScanning) onStopDiscovery else onStartDiscovery,
+                        icon = Icons.Rounded.BluetoothSearching,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrimaryActionButton(
+                        text = if (preferredDialPeer != null) "Appeler" else "Connecter",
+                        onClick = {
+                            if (preferredDialPeer != null) onCallPeer(preferredDialPeer) else onNavigateToDevices()
+                        },
+                        icon = Icons.Rounded.Call,
+                        containerColor = DialMeshPalette.CyanAccent,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SecondaryActionButton(
+                        text = "Voir le réseau",
+                        onClick = onNavigateToDevices,
+                        icon = Icons.Rounded.Hub,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SecondaryActionButton(
+                        text = "Rendre visible",
+                        onClick = onRequestDiscoverable,
+                        icon = Icons.Rounded.Bluetooth,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    SecondaryActionButton(
+                        text = "Diagnostics",
+                        onClick = onNavigateToDiagnostics,
+                        icon = Icons.Rounded.MonitorHeart,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SecondaryActionButton(
+                        text = "Paramètres",
+                        onClick = onNavigateToSettings,
+                        icon = Icons.Rounded.Settings,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        // 7. Recent Events
+        item {
+            ModernSectionCard(
+                title = "Derniers événements",
+                subtitle = "Activité Bluetooth, routage et sécurité en temps réel",
+                icon = Icons.Rounded.Timeline,
+                trailing = {
+                    SecondaryActionButton(text = "Relais", onClick = onNavigateToRelay)
+                },
+            ) {
+                val events = state.recentLogs.takeLast(5).reversed()
+                if (events.isEmpty()) {
+                    Text(
+                        text = "Aucun événement récent. Lancez un scan pour détecter les nœuds DialMesh à proximité.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    events.forEach { entry ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(
-                                    if (isSelected) DialMeshColors.PhosphorGreenContainer else DialMeshColors.RecessedWell
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isSelected) DialMeshColors.PhosphorGreen else DialMeshColors.BezelBorder,
-                                    shape = RoundedCornerShape(4.dp),
-                                )
-                                .clickable { onSelectPeer(peer.key) }
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    LedIndicator(
-                                        litColor = when (peer.connectivity) {
-                                            PeerConnectivityBadge.DIRECT_CONNECTED -> DialMeshColors.PhosphorGreen
-                                            PeerConnectivityBadge.REACHABLE_VIA_RELAY -> DialMeshColors.CyberCyan
-                                            PeerConnectivityBadge.CONNECTING -> DialMeshColors.ModemAmber
-                                            else -> DialMeshColors.MutedPhosphor
-                                        },
-                                        isLit = peer.connectivity != PeerConnectivityBadge.PAIRED_OFFLINE,
-                                    )
-                                    Text(
-                                        text = peer.displayName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = DialMeshColors.TerminalWhite,
-                                    )
-                                }
-                                val sub = buildString {
-                                    peer.shortNodeId?.let { append("ID:$it ") }
-                                    peer.hopCount?.let { append("• ${it} saut(s) ") }
-                                    peer.rttMs?.let { append("• ${it.toInt()} ms") }
-                                    if (isEmpty() && peer.bluetoothAddress != null) {
-                                        append(peer.bluetoothAddress)
-                                    }
-                                }
-                                Text(
-                                    text = sub,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DialMeshColors.MutedPhosphor,
-                                )
-                            }
-                            HardwareActionButton(
-                                label = "APPELER",
-                                onClick = { onCallPeer(peer) },
-                                enabled = peer.canInitiateCall,
-                                style = HardwareButtonStyle.PRIMARY_GREEN,
+                            Text(
+                                text = entry.tag,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = entry.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }

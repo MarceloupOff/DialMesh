@@ -8,17 +8,33 @@ import com.dialmesh.audio.AudioCaptureEngine
 import com.dialmesh.audio.AudioPlatformAdapter
 import com.dialmesh.audio.AudioPlaybackEngine
 import com.dialmesh.audio.AudioSessionManager
-import com.dialmesh.audio.ModemSoundPlayer
 import com.dialmesh.audio.PcmCaptureSession
 import com.dialmesh.audio.PcmCaptureSessionFactory
 import com.dialmesh.audio.PcmPlaybackSession
 import com.dialmesh.audio.PcmPlaybackSessionFactory
+import com.dialmesh.audio.SoundNotificationPolicy
+import com.dialmesh.bluetooth.AdapterRadioState
+import com.dialmesh.bluetooth.AndroidBleAdvertisingTransport
+import com.dialmesh.bluetooth.AndroidBleGattTransport
+import com.dialmesh.bluetooth.AndroidBluetoothHardwareInspector
 import com.dialmesh.bluetooth.AndroidRfcommTransport
+import com.dialmesh.bluetooth.BleAdvertisingTransport
+import com.dialmesh.bluetooth.BleGattTransport
 import com.dialmesh.bluetooth.BluetoothConnectionConfig
 import com.dialmesh.bluetooth.BluetoothConnectionManager
+import com.dialmesh.bluetooth.BluetoothHardwareInspector
 import com.dialmesh.bluetooth.BluetoothPermissionChecker
+import com.dialmesh.bluetooth.BluetoothTechnology
+import com.dialmesh.bluetooth.BluetoothTransportManager
+import com.dialmesh.bluetooth.ClassicRfcommTransport
+import com.dialmesh.bluetooth.LocalBluetoothHardwareProfile
 import com.dialmesh.bluetooth.RfcommTransport
+import com.dialmesh.bluetooth.SimulatedBleAdvertisingTransport
+import com.dialmesh.bluetooth.SimulatedBleGattTransport
 import com.dialmesh.bluetooth.SimulatedRfcommNetwork
+import com.dialmesh.bluetooth.StaticBluetoothHardwareInspector
+import com.dialmesh.bluetooth.TechnologyDetail
+import com.dialmesh.bluetooth.TechnologyStatus
 import com.dialmesh.call.CallController
 import com.dialmesh.call.CallControllerConfig
 import com.dialmesh.call.DialMeshForegroundService
@@ -32,7 +48,6 @@ import com.dialmesh.relay.RelayBatteryMonitor
 import com.dialmesh.relay.RelayEngine
 import com.dialmesh.routing.MeshRouter
 import com.dialmesh.security.DialMeshSecurityManager
-import com.dialmesh.security.IdentityKeyManager
 import com.dialmesh.security.SoftwareMasterKeyWrapper
 import com.dialmesh.storage.DataStoreSettingsRepository
 import com.dialmesh.storage.FileKeyBlobStore
@@ -52,8 +67,9 @@ import kotlinx.coroutines.launch
 import java.io.Closeable
 
 /**
- * Application-scoped dependency graph wiring all 10 domain/infrastructure modules into a single
- * cohesive runtime with zero circular dependencies and zero fake data.
+ * Application-scoped dependency graph for DialMesh 2.0 wiring all 10 domain/infrastructure modules
+ * including multi-technology Bluetooth (Classic RFCOMM + BLE Advertising + BLE GATT + Hardware Inspector)
+ * with zero circular dependencies and zero simulated devices in production.
  */
 class DialMeshContainer(
     val logger: InMemoryLogger,
@@ -65,13 +81,13 @@ class DialMeshContainer(
     val permissionChecker: BluetoothPermissionChecker,
     val transport: RfcommTransport,
     val connectionManager: BluetoothConnectionManager,
+    val transportManager: BluetoothTransportManager,
     val meshRouter: MeshRouter,
     val relayEngine: RelayEngine,
     val audioSessionManager: AudioSessionManager,
     val audioCaptureEngine: AudioCaptureEngine,
     val audioPlaybackEngine: AudioPlaybackEngine,
-    val modemSoundPlayer: ModemSoundPlayer,
-    val previewModemPlayer: ModemSoundPlayer,
+    val soundPolicy: SoundNotificationPolicy,
     val callController: CallController,
     private val appContextForService: Context? = null,
 ) : Closeable {
@@ -83,23 +99,28 @@ class DialMeshContainer(
             runCatching { securityManager.syncLocalMetadataToStore() }
         }
 
-        // Propagate user settings reactively across logging, Bluetooth display name, and link caps
+        // Propagate user settings reactively across logging, Bluetooth, BLE advertising, and sound policy
         appScope.launch {
             settingsRepository.settings.collect { current ->
                 logger.setVerboseEnabled(current.verboseDiagnosticsEnabled)
+                soundPolicy.setSoundNotificationsEnabled(current.soundNotificationsEnabled)
                 connectionManager.setLocalDisplayName(current.displayName)
                 connectionManager.setMaxSimultaneousConnections(
-                    maxOf(current.maxRelayConnections, 2)
+                    maxOf(current.maxRelayConnections, 2),
                 )
-                previewModemPlayer.setEnabled(current.modemSoundEnabled)
-                previewModemPlayer.setVolume(current.modemVolume)
+                if (!current.bleDiscoveryEnabled) {
+                    transportManager.bleAdvertisingTransport.stop()
+                } else if (transport.isEnabled && permissionChecker.hasConnectPermission()) {
+                    ensureBluetoothServicesStarted()
+                }
             }
         }
 
-        // Automatically open RFCOMM server socket whenever Bluetooth radio is ON and CONNECT permission is granted
+        // Start RFCOMM & optional BLE passive services whenever Bluetooth radio turns ON
         appScope.launch {
             transport.adapterState.collect {
-                ensureRfcommServerAndBondedRefresh()
+                ensureBluetoothServicesStarted()
+                transportManager.refreshHardwareAndSnapshot()
             }
         }
 
@@ -126,22 +147,40 @@ class DialMeshContainer(
     }
 
     fun ensureRfcommServerAndBondedRefresh() {
+        ensureBluetoothServicesStarted()
+    }
+
+    fun ensureBluetoothServicesStarted() {
         if (transport.isEnabled && permissionChecker.hasConnectPermission()) {
             connectionManager.refreshBondedDevices()
             connectionManager.startServer()
+            val settings = settingsRepository.settings.value
+            val btSnap = connectionManager.state.value
+            if (settings.bleDiscoveryEnabled) {
+                transportManager.startAvailableServices(
+                    localNodeIdHex = securityManager.localIdentity.nodeIdHex,
+                    displayName = settings.displayName,
+                    relayAvailable = relayEngine.state.value.relayAdvertisingAvailable,
+                    activeConnections = btSnap.connectedPeers.size,
+                    maxConnections = btSnap.maxSimultaneousConnections,
+                )
+            } else {
+                transportManager.refreshHardwareAndSnapshot()
+            }
+        } else {
+            transportManager.refreshHardwareAndSnapshot()
         }
     }
 
     override fun close() {
         appScope.cancel()
         DialMeshServiceRuntimeBridge.clear()
-        runCatching { previewModemPlayer.close() }
         runCatching { callController.close() }
-        runCatching { modemSoundPlayer.close() }
         runCatching { audioCaptureEngine.close() }
         runCatching { audioPlaybackEngine.close() }
         runCatching { relayEngine.close() }
         runCatching { meshRouter.close() }
+        runCatching { transportManager.close() }
         runCatching { connectionManager.close() }
         runCatching { securityManager.close() }
     }
@@ -179,6 +218,29 @@ class DialMeshContainer(
                 diagnostics = diagnostics,
             )
 
+            val hardwareInspector: BluetoothHardwareInspector = AndroidBluetoothHardwareInspector(
+                context = appCtx,
+                permissionChecker = permChecker,
+            )
+            val classicTransport = ClassicRfcommTransport(connectionManager, transport)
+            val bleAdvTransport: BleAdvertisingTransport = AndroidBleAdvertisingTransport(
+                context = appCtx,
+                permissionChecker = permChecker,
+                logger = logger,
+            )
+            val bleGattTransport: BleGattTransport = AndroidBleGattTransport(
+                context = appCtx,
+                permissionChecker = permChecker,
+                logger = logger,
+            )
+            val transportManager = BluetoothTransportManager(
+                hardwareInspector = hardwareInspector,
+                classicRfcommTransport = classicTransport,
+                bleAdvertisingTransport = bleAdvTransport,
+                bleGattTransport = bleGattTransport,
+                logger = logger,
+            )
+
             val meshRouter = MeshRouter(
                 localNodeId = securityManager.localNodeId,
                 connectionManager = connectionManager,
@@ -203,8 +265,9 @@ class DialMeshContainer(
             )
             val captureEngine = AudioCaptureEngine(context = appCtx, logger = logger)
             val playbackEngine = AudioPlaybackEngine(logger = logger)
-            val modemPlayer = ModemSoundPlayer(logger = logger)
-            val previewPlayer = ModemSoundPlayer(logger = logger)
+            val soundPolicy = SoundNotificationPolicy(
+                userSoundNotificationsEnabled = settingsRepo.settings.value.soundNotificationsEnabled,
+            )
 
             val callController = CallController(
                 connectionManager = connectionManager,
@@ -215,7 +278,7 @@ class DialMeshContainer(
                 audioCaptureEngine = captureEngine,
                 audioPlaybackEngine = playbackEngine,
                 audioSessionManager = audioSession,
-                modemSoundPlayer = modemPlayer,
+                soundPolicy = soundPolicy,
                 codecFactory = { cfg -> VoiceCodecFactory.create(cfg, allowJvmFallbackForTests = true) },
                 recordAudioPermissionChecker = {
                     ContextCompat.checkSelfPermission(
@@ -243,13 +306,13 @@ class DialMeshContainer(
                 permissionChecker = permChecker,
                 transport = transport,
                 connectionManager = connectionManager,
+                transportManager = transportManager,
                 meshRouter = meshRouter,
                 relayEngine = relayEngine,
                 audioSessionManager = audioSession,
                 audioCaptureEngine = captureEngine,
                 audioPlaybackEngine = playbackEngine,
-                modemSoundPlayer = modemPlayer,
-                previewModemPlayer = previewPlayer,
+                soundPolicy = soundPolicy,
                 callController = callController,
                 appContextForService = appCtx,
             )
@@ -257,7 +320,7 @@ class DialMeshContainer(
 
         /**
          * Creates an isolated, headless in-memory container for JVM / Robolectric tests using real
-         * protocol, crypto, routing, relay, and call controllers over [SimulatedRfcommNetwork].
+         * protocol, crypto, routing, relay, multi-tech Bluetooth, and call controllers.
          */
         fun createForTesting(
             simulatedNetwork: SimulatedRfcommNetwork = SimulatedRfcommNetwork(),
@@ -289,6 +352,35 @@ class DialMeshContainer(
                 transport = transport,
                 logger = logger,
                 diagnostics = diagnostics,
+            )
+
+            val testHwProfile = LocalBluetoothHardwareProfile(
+                deviceManufacturer = "TestOEM",
+                deviceModel = "TestDevice",
+                androidVersionRelease = "15",
+                androidSdkInt = 35,
+                adapterState = AdapterRadioState.ON,
+                isClassicSupported = true,
+                isBleSupported = true,
+                isMultipleAdvertisementSupported = true,
+                isLeAudioSupported = false,
+                isLc3Available = false,
+                technologies = BluetoothTechnology.entries.associateWith { tech ->
+                    val status = when (tech) {
+                        BluetoothTechnology.BLUETOOTH_MESH,
+                        BluetoothTechnology.LE_AUDIO,
+                        -> TechnologyStatus.UNSUPPORTED
+                        else -> TechnologyStatus.AVAILABLE
+                    }
+                    TechnologyDetail(tech, status, status.frenchLabel, tech.category)
+                },
+            )
+            val transportManager = BluetoothTransportManager(
+                hardwareInspector = StaticBluetoothHardwareInspector(testHwProfile),
+                classicRfcommTransport = ClassicRfcommTransport(connectionManager, transport),
+                bleAdvertisingTransport = SimulatedBleAdvertisingTransport(supported = true),
+                bleGattTransport = SimulatedBleGattTransport(supported = true),
+                logger = logger,
             )
 
             val meshRouter = MeshRouter(
@@ -350,8 +442,7 @@ class DialMeshContainer(
             val audioSession = AudioSessionManager(platform = noopPlatform, logger = logger)
             val captureEngine = AudioCaptureEngine(sessionFactory = noopCaptureFactory, logger = logger)
             val playbackEngine = AudioPlaybackEngine(sessionFactory = noopPlaybackFactory, logger = logger)
-            val modemPlayer = ModemSoundPlayer(playbackSessionFactory = noopPlaybackFactory, logger = logger)
-            val previewPlayer = ModemSoundPlayer(playbackSessionFactory = noopPlaybackFactory, logger = logger)
+            val soundPolicy = SoundNotificationPolicy(userSoundNotificationsEnabled = false)
 
             val callController = CallController(
                 connectionManager = connectionManager,
@@ -362,7 +453,7 @@ class DialMeshContainer(
                 audioCaptureEngine = captureEngine,
                 audioPlaybackEngine = playbackEngine,
                 audioSessionManager = audioSession,
-                modemSoundPlayer = modemPlayer,
+                soundPolicy = soundPolicy,
                 codecFactory = { cfg -> VoiceCodecFactory.createForTesting(cfg) },
                 recordAudioPermissionChecker = { allPermissionsGranted },
                 config = CallControllerConfig(
@@ -383,13 +474,13 @@ class DialMeshContainer(
                 permissionChecker = permChecker,
                 transport = transport,
                 connectionManager = connectionManager,
+                transportManager = transportManager,
                 meshRouter = meshRouter,
                 relayEngine = relayEngine,
                 audioSessionManager = audioSession,
                 audioCaptureEngine = captureEngine,
                 audioPlaybackEngine = playbackEngine,
-                modemSoundPlayer = modemPlayer,
-                previewModemPlayer = previewPlayer,
+                soundPolicy = soundPolicy,
                 callController = callController,
                 appContextForService = null,
             )

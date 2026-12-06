@@ -6,9 +6,10 @@ Ce document décrit l'architecture logicielle complète de **DialMesh**, son gra
 
 ## 1. Principes Directeurs d'Ingénierie
 
-1. **Autonomie radio stricte (100 % Bluetooth Classic RFCOMM)** :
+1. **Autonomie radio stricte (100 % Bluetooth multi-technologies)** :
    - Aucune permission `android.permission.INTERNET`, aucun socket TCP/UDP, aucun Wi-Fi Direct, aucun serveur relais distant, aucune carte SIM requise.
-   - Transport unique : sockets **RFCOMM authentifiés et chiffrés** enregistrés dans le SDP sous le nom `"DialMeshRFCOMM"` et l'UUID déterministe `8f54d1a1-6e58-4b92-9c56-5600d1a1be58`.
+   - Transport vocal & Mesh principal : sockets **Bluetooth Classic RFCOMM** authentifiés et chiffrés (`"DialMeshRFCOMM"`, UUID `8f54d1a1-6e58-4b92-9c56-5600d1a1be58`).
+   - Découverte & signalisation basse consommation : **BLE Advertising** (8 octets non sensibles) + **BLE GATT Client/Server** (service `8f54d1a2-6e58-4b92-9c56-5600d1a1be58`) coordonnés par `BluetoothTransportManager`.
 2. **Séparation stricte des responsabilités et absence totale de cycles** :
    - L'application est découpée en **11 modules Android/Kotlin** répartis en **7 couches topologiques strictes (`L0` → `L6`)**.
    - Toute dépendance pointe exclusivement vers une couche inférieure (`couche(dépendance) < couche(module)`), rendant mathématiquement impossible toute dépendance circulaire.
@@ -24,16 +25,16 @@ Ce document décrit l'architecture logicielle complète de **DialMesh**, son gra
 
 ```mermaid
 flowchart TD
-    L6[":app (L6)<br/>Interface Jetpack Compose 56K & DI"]
+    L6[":app (L6)<br/>Interface Jetpack Compose Material 3 / One UI & DI"]
     L5[":call (L5)<br/>Orchestration d'appel & DialMeshForegroundService"]
     L4[":relay (L4)<br/>Relais consenti, filtrage TTL/dédup & quota"]
     L3[":routing (L3)<br/>Routage multi-sauts, score composite & hystérésis"]
     L2_SEC[":security (L2)<br/>Ed25519, X25519, ChaCha20-Poly1305, Anti-replay"]
-    L2_BT[":bluetooth (L2)<br/>RFCOMM Socket/Server, HELLO, Backoff & Permissions"]
+    L2_BT[":bluetooth (L2)<br/>RFCOMM, BLE Adv/GATT, HardwareInspector & TransportManager"]
     L1_STO[":storage (L1)<br/>DataStore, Pairs de confiance & KeyBlobStore"]
     L1_PRO[":protocol (L1)<br/>Trames binaires v1, CRC32, Payloads & HopGuard"]
     L1_COD[":codec (L1)<br/>JNI C++ Xiph libopus 1.5.2 & Débit adaptatif"]
-    L1_AUD[":audio (L1)<br/>AudioRecord AEC/NS, JitterBuffer, AudioTrack & Synthé 56K"]
+    L1_AUD[":audio (L1)<br/>AudioRecord AEC/NS, JitterBuffer, AudioTrack & SilentPolicy"]
     L0[":diagnostics (L0)<br/>Journal circulaire sanitisé & télémétrie temps réel"]
 
     L6 --> L5

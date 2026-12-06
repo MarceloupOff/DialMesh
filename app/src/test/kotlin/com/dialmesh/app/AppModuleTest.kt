@@ -13,6 +13,7 @@ import com.dialmesh.bluetooth.SimulatedRfcommNetwork
 import com.dialmesh.call.DialMeshForegroundService
 import com.dialmesh.storage.AudioQualityProfile
 import com.dialmesh.storage.PrivacyAuthPolicy
+import com.dialmesh.storage.ThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -83,11 +84,14 @@ class AppModuleTest {
         DialMeshContainer.createForTesting().use { container ->
             val vm = MainViewModel(container)
 
-            // Zero fake devices, relay strictly disabled by default, microphone inactive
+            // Zero fake devices, relay strictly disabled by default, silent by default, microphone inactive
             assertTrue("Initial peer list must contain zero fake devices", vm.uiState.value.peers.isEmpty())
             assertFalse("Relay mode must default to false", vm.uiState.value.relayState.userConsentEnabled)
+            assertFalse("Sound notifications must default to silent", vm.uiState.value.settings.soundNotificationsEnabled)
+            assertTrue("Haptic feedback defaults to enabled", vm.uiState.value.settings.hapticFeedbackEnabled)
             assertFalse("No simulated call active at startup", vm.uiState.value.callUi.isCallActiveOrPending)
             assertTrue(vm.uiState.value.localNodeIdHex.length == 32)
+            assertEquals(7, DialMeshScreen.entries.size)
 
             for (screen in DialMeshScreen.entries) {
                 vm.navigateTo(screen)
@@ -102,16 +106,27 @@ class AppModuleTest {
             val vm = MainViewModel(container)
 
             vm.updateDisplayName("S25-ALPHA")
-            vm.updateModemVolume(0.45f)
+            vm.updateThemeMode(ThemeMode.DARK)
+            vm.updateHapticFeedbackEnabled(false)
+            vm.updateSoundNotificationsEnabled(false)
+            vm.updateBleDiscoveryEnabled(true)
             vm.updateAudioQuality(AudioQualityProfile.HIGH_VOICE_32K)
             vm.updatePrivacyPolicy(PrivacyAuthPolicy.STRICT_VERIFIED_ONLY)
             vm.updateMaxRelayConnections(4)
 
             awaitCondition { vm.uiState.value.localDisplayName == "S25-ALPHA" }
-            assertEquals(0.45f, vm.uiState.value.settings.modemVolume, 0.01f)
+            assertEquals(ThemeMode.DARK, vm.uiState.value.settings.themeMode)
+            assertFalse(vm.uiState.value.settings.hapticFeedbackEnabled)
+            assertFalse(vm.uiState.value.settings.soundNotificationsEnabled)
+            assertTrue(vm.uiState.value.settings.bleDiscoveryEnabled)
             assertEquals(AudioQualityProfile.HIGH_VOICE_32K, vm.uiState.value.settings.audioQuality)
             assertEquals(PrivacyAuthPolicy.STRICT_VERIFIED_ONLY, vm.uiState.value.settings.privacyPolicy)
             assertEquals(4, vm.uiState.value.settings.maxRelayConnections)
+
+            val report = vm.buildSanitizedDiagnosticReport()
+            assertTrue(report.contains("DIALMESH 2.0 DIAGNOSTIC REPORT"))
+            assertTrue(report.contains("Bluetooth Classic"))
+            assertTrue(report.contains("LE Audio"))
 
             // Explicit opt-in relay activation -> instant emergency stop kill switch
             vm.setRelayModeEnabled(true)

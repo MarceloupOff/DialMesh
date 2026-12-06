@@ -1,6 +1,6 @@
 # Protocole de Test Terrain — TEST A : Appel Direct entre 2 Téléphones
 
-Ce guide fournit la procédure expérimentale complète et reproductible pour valider **TEST A** sur matériel physique réel (par exemple **deux Samsung Galaxy S25** sous Android 15/16, ou tout couple de smartphones Android 12+ `minSdk = 31`).
+Ce guide fournit la procédure expérimentale complète et reproductible pour valider **TEST A** sur matériel physique réel (notamment **Samsung Galaxy S25 sous Android 17** ↔ **Xiaomi Redmi 13C sous Android 15**, ou tout couple de smartphones Android 12+ `minSdk = 31`).
 
 ---
 
@@ -8,8 +8,8 @@ Ce guide fournit la procédure expérimentale complète et reproductible pour va
 
 Valider de bout en bout, **en mode avion / sans Internet / sans Wi-Fi / sans carte SIM**, un appel vocal bidirectionnel chiffré (`ChaCha20-Poly1305` + `Opus 1.5.2`) directement sur une liaison **Bluetooth Classic RFCOMM** 1-saut (`Téléphone A ↔ Téléphone B`), incluant :
 1. Octroi des permissions Bluetooth modernes Android 12+ sans localisation GPS ;
-2. Découverte Bluetooth bornée, appairage / ouverture de session RFCOMM confirmée par `HELLO` ;
-3. Séquence sonore rétro **56K** synthétisée localement et synchronisée sur les vraies étapes de connexion ;
+2. Découverte Bluetooth Classic + BLE Dual Mode, appairage / ouverture de session RFCOMM confirmée par `HELLO` ;
+3. Comportement **silencieux par défaut** (zéro son de modem 56K, zéro faux bip Bluetooth) ;
 4. Vérification croisée du code de sécurité E2EE à 60 chiffres (`SafetyNumber`) ;
 5. Intelligibilité vocale temps réel, commandes Muet / Haut-parleur, et reconnexion automatique après coupure temporaire.
 
@@ -30,9 +30,9 @@ Valider de bout en bout, **en mode avion / sans Internet / sans Wi-Fi / sans car
 ### Étape 1 — Configuration initiale & Permissions
 1. Lancez **DialMesh** sur A et B.
 2. Ouvrez l'onglet **Paramètres** :
-   - Sur A, définissez le nom du nœud : `TERMINAL-A`.
-   - Sur B, définissez le nom du nœud : `TERMINAL-B`.
-   - Vérifiez que **Son de modem 56K** est activé (volume ~75 %) et que **Qualité audio Opus** est sur `20 kbps Équilibré`.
+   - Sur A, définissez le nom du nœud : `Galaxy-S25`.
+   - Sur B, définissez le nom du nœud : `Redmi-13C`.
+   - Vérifiez que **Notifications sonores** est désactivé (silencieux par défaut), **Découverte BLE** activé, et **Qualité audio Opus** sur `20 kbps Équilibré`.
 3. Revenez sur **Accueil** et accordez les permissions Bluetooth (`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE`) ainsi que `POST_NOTIFICATIONS`.
    - **Vérification** : aucune demande de permission de localisation (`Position`) ne doit jamais apparaître.
 

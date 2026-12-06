@@ -8,8 +8,7 @@ import com.dialmesh.audio.AudioPlaybackEngine
 import com.dialmesh.audio.AudioRouteType
 import com.dialmesh.audio.AudioSessionManager
 import com.dialmesh.audio.JitterPopResult
-import com.dialmesh.audio.ModemSoundPlayer
-import com.dialmesh.audio.RealConnectionEvent
+import com.dialmesh.audio.SoundNotificationPolicy
 import com.dialmesh.bluetooth.BluetoothConnectionManager
 import com.dialmesh.bluetooth.BluetoothLinkEvent
 import com.dialmesh.codec.AdaptiveBitrateController
@@ -86,7 +85,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * - 3-step authenticated `X25519`/`Ed25519` handshake & `ChaCha20-Poly1305` E2EE ([DialMeshSecurityManager]),
  * - Real-time 20 ms `Opus 1.5.2` encoding, in-band FEC, PLC & AIMD bitrate control ([VoiceCodec], [AdaptiveBitrateController]),
  * - Hardware-paced `AudioRecord` capture (active-call only!), [AdaptiveJitterBuffer], `AudioTrack` low-latency playout,
- *   `AudioFocus` / speaker-earpiece routing ([AudioSessionManager]), and truthful 56K modem PCM phase cues ([ModemSoundPlayer]).
+ *   `AudioFocus` / speaker-earpiece/USB/BT routing ([AudioSessionManager]), and silent-by-default sound policy ([SoundNotificationPolicy]).
  */
 class CallController(
     val connectionManager: BluetoothConnectionManager,
@@ -97,7 +96,7 @@ class CallController(
     val audioCaptureEngine: AudioCaptureEngine,
     val audioPlaybackEngine: AudioPlaybackEngine,
     val audioSessionManager: AudioSessionManager,
-    val modemSoundPlayer: ModemSoundPlayer,
+    val soundPolicy: SoundNotificationPolicy = SoundNotificationPolicy(),
     private val codecFactory: (OpusConfig) -> VoiceCodec = { cfg ->
         VoiceCodecFactory.create(cfg, allowJvmFallbackForTests = true)
     },
@@ -236,10 +235,6 @@ class CallController(
             CallPhase.NEGOTIATING_E2EE_HANDSHAKE
         }
 
-        modemSoundPlayer.onConnectionEvent(
-            event = RealConnectionEvent.DIALING_INITIATED,
-            peerIdentifier = targetNodeId.toHex(),
-        )
         updateUiPhase(
             phase = initialPhase,
             ctx = ctx,
@@ -304,12 +299,7 @@ class CallController(
                     return@withLock
                 }
 
-                // Confirmed! Play 56K SYNC_CONFIRM chime and start bidirectional encrypted voice pipeline
-                modemSoundPlayer.onConnectionEvent(
-                    event = RealConnectionEvent.SESSION_AUTHENTICATED_AND_READY,
-                    peerIdentifier = ctx.peerNodeId.toHex(),
-                    isSessionVerified = true,
-                )
+                // Confirmed! Start bidirectional encrypted voice pipeline
                 startActiveVoicePipelineLocked(
                     ctx = ctx,
                     sampleRateHz = profile.sampleRateHz,
@@ -394,6 +384,17 @@ class CallController(
         )
     }
 
+    /** Explicitly selects an available local audio peripheral (Earpiece, Speaker, USB-C, BT HFP/LE Audio). */
+    fun selectAudioRoute(route: AudioRouteType) {
+        audioSessionManager.selectRoute(route)
+        val snap = audioSessionManager.state.value
+        _uiState.value = _uiState.value.copy(
+            isSpeakerphoneEnabled = snap.activeRoute == AudioRouteType.SPEAKERPHONE,
+            activeAudioRoute = snap.activeRoute,
+            availableAudioRoutes = snap.availableRoutes,
+        )
+    }
+
     /** Marks the active or selected peer's Safety Number as visually verified by the user. */
     fun verifyCurrentPeerSafetyNumber(): Boolean {
         val ctx = activeCall ?: return false
@@ -427,7 +428,6 @@ class CallController(
         establishedCiphersBySession.values.forEach { runCatching { it.close() } }
         establishedCiphersBySession.clear()
         peerSigningKeyBySession.clear()
-        modemSoundPlayer.cancelCurrentPlayback()
         if (ownsScope) {
             scope.cancel()
         }
@@ -467,11 +467,7 @@ class CallController(
                 return
             }
 
-            // 2. RFCOMM / Mesh path ready -> Play 56K HANDSHAKE_ANSAM & initiate 3-step X25519/Ed25519 handshake
-            modemSoundPlayer.onConnectionEvent(
-                event = RealConnectionEvent.RFCOMM_SOCKET_CONNECTED_NEGOTIATING,
-                peerIdentifier = ctx.peerNodeId.toHex(),
-            )
+            // 2. RFCOMM / Mesh path ready -> initiate 3-step X25519/Ed25519 handshake
             updateUiPhase(
                 phase = CallPhase.NEGOTIATING_E2EE_HANDSHAKE,
                 ctx = ctx,
@@ -519,10 +515,6 @@ class CallController(
             stateMutex.withLock {
                 if (activeCall !== ctx) return
                 ctx.cipher = establishedCipher
-                modemSoundPlayer.onConnectionEvent(
-                    event = RealConnectionEvent.CRYPTO_AND_ROUTE_TRAINING,
-                    peerIdentifier = ctx.peerNodeId.toHex(),
-                )
                 val latestRoute = meshRouter.resolveRoute(ctx.peerNodeId) ?: route
                 val verifiedPin = securityManager.trustVerifier.getPinnedPeer(ctx.peerNodeId.toHex())?.verifiedByUser == true
                 updateUiPhase(
@@ -710,12 +702,7 @@ class CallController(
             )
             activeCall = ctx
 
-            // Incoming ringing: play subtle 56K ANSam ring cue if modem sounds enabled; NEVER auto-answer!
-            modemSoundPlayer.onConnectionEvent(
-                event = RealConnectionEvent.RFCOMM_SOCKET_CONNECTED_NEGOTIATING,
-                peerIdentifier = peerId.toHex(),
-            )
-
+            // Incoming ringing: silent by default, NEVER auto-answer!
             val route = meshRouter.resolveRoute(peerId)
             val verifiedPin = securityManager.trustVerifier.getPinnedPeer(peerId.toHex())?.verifiedByUser == true
             updateUiPhase(
@@ -763,13 +750,7 @@ class CallController(
                 ctx.peerDisplayName = accept.responderDisplayName.trim()
             }
 
-            // Genuine connection + E2EE + remote user acceptance confirmed! Trigger 56K SYNC_CONFIRM chime!
-            modemSoundPlayer.onConnectionEvent(
-                event = RealConnectionEvent.SESSION_AUTHENTICATED_AND_READY,
-                peerIdentifier = ctx.peerNodeId.toHex(),
-                isSessionVerified = true,
-            )
-
+            // Genuine connection + E2EE + remote user acceptance confirmed!
             val negotiatedRate = if (accept.negotiatedSampleRateHz in OpusConfig.SUPPORTED_SAMPLE_RATES_HZ) {
                 accept.negotiatedSampleRateHz
             } else {
@@ -1241,8 +1222,7 @@ class CallController(
     private fun observeSettings() {
         scope.launch {
             settingsRepository.settings.collect { settings ->
-                modemSoundPlayer.setEnabled(settings.modemSoundEnabled)
-                modemSoundPlayer.setVolume(settings.modemVolume)
+                soundPolicy.setSoundNotificationsEnabled(settings.soundNotificationsEnabled)
                 connectionManager.setLocalDisplayName(settings.displayName)
                 connectionManager.setMaxSimultaneousConnections(settings.maxRelayConnections)
             }
@@ -1290,32 +1270,6 @@ class CallController(
                     }
                 }
             }
-        }
-
-        val isFailureTone = when (reason) {
-            CallEndReason.RFCOMM_CONNECT_FAILED,
-            CallEndReason.NO_MESH_ROUTE,
-            CallEndReason.HANDSHAKE_SECURITY_FAILED,
-            CallEndReason.UNTRUSTED_KEY_CHANGE,
-            CallEndReason.STRICT_POLICY_UNVERIFIED,
-            CallEndReason.CALL_REJECTED,
-            CallEndReason.DIALING_TIMEOUT,
-            CallEndReason.ROUTE_LOST_TIMEOUT,
-            CallEndReason.BUSY -> true
-
-            CallEndReason.LOCAL_HANGUP,
-            CallEndReason.REMOTE_HANGUP,
-            CallEndReason.LOCAL_REJECTED,
-            CallEndReason.AUDIO_PERMISSION_OR_HARDWARE_ERROR -> false
-        }
-
-        if (isFailureTone) {
-            modemSoundPlayer.onConnectionEvent(
-                event = RealConnectionEvent.CONNECTION_OR_HANDSHAKE_FAILED,
-                peerIdentifier = ctx.peerNodeId.toHex(),
-            )
-        } else {
-            modemSoundPlayer.onConnectionEvent(RealConnectionEvent.CALL_ABORTED_OR_ENDED)
         }
 
         val finalDurationSec = if (ctx.callStartedAtMs > 0L) {
@@ -1424,7 +1378,9 @@ class CallController(
             securityLevel = securityLevel,
             safetyNumber = safetyNumber,
             isPeerVerifiedByUser = isVerified,
-            modemPhase = modemSoundPlayer.state.value.activePhase,
+            activeTransportLabel = "Bluetooth Classic RFCOMM",
+            codecName = "Opus 1.5.2 (VoIP)",
+            codecFecEnabled = true,
             activeRoutePath = route?.path ?: emptyList(),
             hopCount = hops,
             relayCount = (hops - 1).coerceAtLeast(0),

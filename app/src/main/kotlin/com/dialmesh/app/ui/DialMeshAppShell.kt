@@ -1,34 +1,38 @@
 package com.dialmesh.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.model.DialMeshScreen
 import com.dialmesh.app.model.PeerListItemUi
-import com.dialmesh.app.ui.components.LedIndicator
+import com.dialmesh.app.ui.components.rememberHapticClick
+import com.dialmesh.app.ui.screens.BluetoothScreen
 import com.dialmesh.app.ui.screens.CallScreen
 import com.dialmesh.app.ui.screens.DevicesScreen
 import com.dialmesh.app.ui.screens.DiagnosticsScreen
@@ -37,15 +41,15 @@ import com.dialmesh.app.ui.screens.IncomingCallGlobalBanner
 import com.dialmesh.app.ui.screens.RelayScreen
 import com.dialmesh.app.ui.screens.SafetyNumberVerificationDialog
 import com.dialmesh.app.ui.screens.SettingsScreen
-import com.dialmesh.app.ui.theme.DialMeshColors
+import com.dialmesh.app.ui.theme.DialMeshPalette
+import com.dialmesh.audio.AudioRouteType
 import com.dialmesh.storage.AudioQualityProfile
 import com.dialmesh.storage.PrivacyAuthPolicy
+import com.dialmesh.storage.ThemeMode
 import com.dialmesh.storage.TrustedPeerRecord
 
 /**
- * Root Compose shell hosting all 6 DialMesh screens, the persistent hardware bottom navigation
- * bar, the global incoming-call consent banner, transient status banner, and 60-digit Safety
- * Number verification modal.
+ * Root Material 3 / One UI application shell for DialMesh 2.0.
  */
 @Composable
 fun DialMeshAppShell(
@@ -54,10 +58,10 @@ fun DialMeshAppShell(
     onRequestBluetoothPermissions: () -> Unit,
     onRequestEnableBluetooth: () -> Unit,
     onRequestDiscoverable: () -> Unit,
+    onRefreshBluetoothHardware: () -> Unit,
     onStartDiscovery: () -> Unit,
     onStopDiscovery: () -> Unit,
     onRefreshBonded: () -> Unit,
-    onSelectPeer: (String) -> Unit,
     onConnectRfcomm: (PeerListItemUi) -> Unit,
     onDisconnectRfcomm: (PeerListItemUi) -> Unit,
     onCallPeer: (PeerListItemUi) -> Unit,
@@ -66,6 +70,7 @@ fun DialMeshAppShell(
     onHangUp: () -> Unit,
     onToggleMute: () -> Unit,
     onToggleSpeakerphone: () -> Unit,
+    onSelectAudioRoute: (AudioRouteType) -> Unit,
     onOpenCallSafetyVerification: () -> Unit,
     onInspectPeerSafety: (PeerListItemUi) -> Unit,
     onSetPeerVerifiedFromDialog: (String, Boolean) -> Unit,
@@ -75,10 +80,10 @@ fun DialMeshAppShell(
     onCopyDiagnosticReport: () -> Unit,
     onClearLogs: () -> Unit,
     onUpdateDisplayName: (String) -> Unit,
-    onUpdateModemSoundEnabled: (Boolean) -> Unit,
-    onUpdateModemVolume: (Float) -> Unit,
-    onPreviewModemSequence: () -> Unit,
-    onStopModemPreview: () -> Unit,
+    onUpdateThemeMode: (ThemeMode) -> Unit,
+    onUpdateHapticFeedback: (Boolean) -> Unit,
+    onUpdateSoundNotifications: (Boolean) -> Unit,
+    onUpdateBleDiscovery: (Boolean) -> Unit,
     onUpdateAudioQuality: (AudioQualityProfile) -> Unit,
     onUpdateMaxRelayConnections: (Int) -> Unit,
     onUpdatePrivacyPolicy: (PrivacyAuthPolicy) -> Unit,
@@ -89,17 +94,56 @@ fun DialMeshAppShell(
     onResetDefaults: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val navTabs = listOf(
+        Triple(DialMeshScreen.HOME, Icons.Rounded.Dashboard, "Accueil"),
+        Triple(DialMeshScreen.DEVICES, Icons.Rounded.Hub, "Réseau"),
+        Triple(DialMeshScreen.BLUETOOTH, Icons.Rounded.Bluetooth, "Bluetooth"),
+        Triple(DialMeshScreen.CALL, Icons.Rounded.Call, "Appel"),
+        Triple(DialMeshScreen.RELAY, Icons.Rounded.Router, "Relais"),
+        Triple(DialMeshScreen.SETTINGS, Icons.Rounded.Settings, "Réglages"),
+    )
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = DialMeshColors.ObsidianBg,
+        containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            HardwareBottomNavBar(
-                currentScreen = state.currentScreen,
-                isCallActive = state.callUi.isCallActiveOrPending,
-                isRelayEnabled = state.relayState.userConsentEnabled,
-                onSelectScreen = onNavigate,
-            )
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp,
+            ) {
+                navTabs.forEach { (screen, icon, label) ->
+                    val selected = state.currentScreen == screen ||
+                        (screen == DialMeshScreen.SETTINGS && state.currentScreen == DialMeshScreen.DIAGNOSTICS)
+                    val onClick = rememberHapticClick { onNavigate(screen) }
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = onClick,
+                        icon = {
+                            BadgedBox(
+                                badge = {
+                                    when {
+                                        screen == DialMeshScreen.CALL && state.callUi.isCallActiveOrPending ->
+                                            Badge(containerColor = DialMeshPalette.SuccessGreen)
+                                        screen == DialMeshScreen.RELAY && state.relayState.userConsentEnabled ->
+                                            Badge(containerColor = DialMeshPalette.CyanAccent)
+                                    }
+                                },
+                            ) {
+                                Icon(imageVector = icon, contentDescription = label)
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        },
+                    )
+                }
+            }
         },
     ) { innerPadding ->
         Column(
@@ -107,7 +151,6 @@ fun DialMeshAppShell(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            // Global Incoming Call Banner visible from every screen except CallScreen itself
             if (state.callUi.isIncomingRinging && state.currentScreen != DialMeshScreen.CALL) {
                 IncomingCallGlobalBanner(
                     callUi = state.callUi,
@@ -116,21 +159,19 @@ fun DialMeshAppShell(
                 )
             }
 
-            // Transient Feedback Toast Bar
             state.transientBannerMessage?.let { msg ->
-                Box(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(DialMeshColors.CyberCyanContainer)
-                        .border(1.dp, DialMeshColors.CyberCyan, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Text(
-                        text = "> $msg",
+                        text = msg,
                         style = MaterialTheme.typography.bodySmall,
-                        color = DialMeshColors.CyberCyan,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     )
                 }
             }
@@ -144,11 +185,12 @@ fun DialMeshAppShell(
                         onStartDiscovery = onStartDiscovery,
                         onStopDiscovery = onStopDiscovery,
                         onRequestDiscoverable = onRequestDiscoverable,
-                        onSelectPeer = onSelectPeer,
                         onCallPeer = onCallPeer,
                         onNavigateToDevices = { onNavigate(DialMeshScreen.DEVICES) },
+                        onNavigateToBluetooth = { onNavigate(DialMeshScreen.BLUETOOTH) },
                         onNavigateToCall = { onNavigate(DialMeshScreen.CALL) },
                         onNavigateToRelay = { onNavigate(DialMeshScreen.RELAY) },
+                        onNavigateToDiagnostics = { onNavigate(DialMeshScreen.DIAGNOSTICS) },
                         onNavigateToSettings = { onNavigate(DialMeshScreen.SETTINGS) },
                     )
 
@@ -161,18 +203,25 @@ fun DialMeshAppShell(
                         onConnectRfcomm = onConnectRfcomm,
                         onDisconnectRfcomm = onDisconnectRfcomm,
                         onCallPeer = onCallPeer,
-                        onInspectSafetyNumber = onInspectPeerSafety,
+                        onInspectSafety = onInspectPeerSafety,
+                    )
+
+                    DialMeshScreen.BLUETOOTH -> BluetoothScreen(
+                        state = state,
+                        onRefreshHardware = onRefreshBluetoothHardware,
+                        onRequestPermissions = onRequestBluetoothPermissions,
                     )
 
                     DialMeshScreen.CALL -> CallScreen(
-                        callUi = state.callUi,
-                        onToggleMute = onToggleMute,
-                        onToggleSpeakerphone = onToggleSpeakerphone,
-                        onHangUp = onHangUp,
+                        state = state,
                         onAcceptIncoming = onAcceptIncoming,
                         onRejectIncoming = onRejectIncoming,
+                        onHangUp = onHangUp,
+                        onToggleMute = onToggleMute,
+                        onToggleSpeakerphone = onToggleSpeakerphone,
+                        onSelectAudioRoute = onSelectAudioRoute,
                         onOpenSafetyVerification = onOpenCallSafetyVerification,
-                        onBrowsePeers = { onNavigate(DialMeshScreen.DEVICES) },
+                        onNavigateToDevices = { onNavigate(DialMeshScreen.DEVICES) },
                     )
 
                     DialMeshScreen.RELAY -> RelayScreen(
@@ -190,94 +239,31 @@ fun DialMeshAppShell(
                     DialMeshScreen.SETTINGS -> SettingsScreen(
                         state = state,
                         onUpdateDisplayName = onUpdateDisplayName,
-                        onUpdateModemSoundEnabled = onUpdateModemSoundEnabled,
-                        onUpdateModemVolume = onUpdateModemVolume,
-                        onPreviewModemSequence = onPreviewModemSequence,
-                        onStopModemPreview = onStopModemPreview,
+                        onUpdateThemeMode = onUpdateThemeMode,
+                        onUpdateHapticFeedback = onUpdateHapticFeedback,
+                        onUpdateSoundNotifications = onUpdateSoundNotifications,
+                        onUpdateBleDiscovery = onUpdateBleDiscovery,
                         onUpdateAudioQuality = onUpdateAudioQuality,
-                        onUpdateRelayModeEnabled = onSetRelayEnabled,
+                        onSetRelayEnabled = onSetRelayEnabled,
                         onUpdateMaxRelayConnections = onUpdateMaxRelayConnections,
                         onUpdatePrivacyPolicy = onUpdatePrivacyPolicy,
-                        onTogglePeerVerified = onToggleTrustedPeerVerified,
+                        onToggleTrustedPeerVerified = onToggleTrustedPeerVerified,
                         onRemoveTrustedPeer = onRemoveTrustedPeer,
                         onUpdatePersistentNotifications = onUpdatePersistentNotifications,
                         onUpdateVerboseDiagnostics = onUpdateVerboseDiagnostics,
+                        onNavigateToDiagnostics = { onNavigate(DialMeshScreen.DIAGNOSTICS) },
                         onResetDefaults = onResetDefaults,
                     )
                 }
             }
         }
-
-        state.safetyDialog?.let { dlg ->
-            SafetyNumberVerificationDialog(
-                dialogState = dlg,
-                onSetVerified = { verified -> onSetPeerVerifiedFromDialog(dlg.nodeIdHex, verified) },
-                onDismiss = onDismissSafetyDialog,
-            )
-        }
     }
-}
 
-@Composable
-private fun HardwareBottomNavBar(
-    currentScreen: DialMeshScreen,
-    isCallActive: Boolean,
-    isRelayEnabled: Boolean,
-    onSelectScreen: (DialMeshScreen) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(DialMeshColors.CharcoalPanel)
-            .border(width = 1.dp, color = DialMeshColors.BezelHighlight)
-            .navigationBarsPadding()
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        DialMeshScreen.entries.forEach { screen ->
-            val selected = screen == currentScreen
-            val showLiveDot = (screen == DialMeshScreen.CALL && isCallActive) ||
-                (screen == DialMeshScreen.RELAY && isRelayEnabled)
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(
-                        if (selected) DialMeshColors.PhosphorGreenContainer else DialMeshColors.RecessedWell
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (selected) DialMeshColors.PhosphorGreen else DialMeshColors.BezelBorder,
-                        shape = RoundedCornerShape(4.dp),
-                    )
-                    .clickable { onSelectScreen(screen) }
-                    .padding(horizontal = 2.dp, vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                if (showLiveDot) {
-                    LedIndicator(
-                        litColor = if (screen == DialMeshScreen.CALL) {
-                            DialMeshColors.PhosphorGreen
-                        } else {
-                            DialMeshColors.ModemAmber
-                        },
-                        isLit = true,
-                        isBlinking = (screen == DialMeshScreen.CALL),
-                    )
-                }
-                Text(
-                    text = screen.shortTabLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (selected) DialMeshColors.PhosphorGreen else DialMeshColors.MutedPhosphor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                )
-            }
-        }
+    state.safetyDialog?.let { dialog ->
+        SafetyNumberVerificationDialog(
+            dialog = dialog,
+            onSetVerified = { verified -> onSetPeerVerifiedFromDialog(dialog.nodeIdHex, verified) },
+            onDismiss = onDismissSafetyDialog,
+        )
     }
 }
