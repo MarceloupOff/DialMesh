@@ -1,0 +1,46 @@
+name: Bug Report
+description: Report a bug, crash, Bluetooth issue, or audio problem in DialMesh
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do **not** report security vulnerabilities here. Use **GitHub Security Advisories** instead (see `SECURITY.md`).
+  - type: input
+    id: version
+    attributes:
+      label: DialMesh Version
+      placeholder: "e.g. 3.0.0 (versionCode 4)"
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: Device Model(s) & Android Version(s)
+      placeholder: "e.g. Samsung Galaxy S25 (Android 17) <-> Xiaomi Redmi 13C (Android 15)"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open DialMesh
+        2. Go to ...
+        3. Tap ...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized Diagnostic Report (Optional)
+      description: Paste the sanitized export from DialMesh -> Diagnostics (never include personal data or unredacted keys).
+      render: text

@@ -1,0 +1,32 @@
+name: Feature Request
+description: Propose an improvement or new capability for DialMesh
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Note: DialMesh is strictly **offline (zero Internet, zero GPS/location)** and free of mandatory subscriptions or paywalls.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What problem does this feature solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this working.
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Alignment Check
+      options:
+        - label: Works 100% offline without Internet or cloud servers
+          required: true
+        - label: Requires no location/GPS permissions
+          required: true

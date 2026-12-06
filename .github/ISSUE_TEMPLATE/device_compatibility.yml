@@ -1,0 +1,43 @@
+name: Device Compatibility Report
+description: Share real-world Bluetooth Classic RFCOMM / BLE / Audio test results on your Android devices
+title: "[Compatibility]: "
+labels: ["compatibility"]
+body:
+  - type: input
+    id: device_a
+    attributes:
+      label: Device A (Model & Android Version)
+      placeholder: "e.g. Samsung Galaxy S25 — Android 17"
+    validations:
+      required: true
+  - type: input
+    id: device_b
+    attributes:
+      label: Device B (Model & Android Version)
+      placeholder: "e.g. Xiaomi Redmi 13C — Android 15"
+    validations:
+      required: true
+  - type: input
+    id: dialmesh_version
+    attributes:
+      label: DialMesh Version
+      placeholder: "e.g. 3.0.0"
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Verified Scenarios (check ONLY what you physically tested)
+      options:
+        - label: Bluetooth Classic + BLE discovery succeeded
+        - label: Direct RFCOMM connection succeeded
+        - label: Encrypted Opus voice call (bidirectional audio) succeeded
+        - label: SafetyNumber verification succeeded
+        - label: Local audio routing switch (earpiece / speaker / headset) succeeded
+        - label: Reconnection after Bluetooth toggle / out-of-range succeeded
+        - label: 3-device opt-in Relay Mode succeeded
+  - type: textarea
+    id: notes
+    attributes:
+      label: Observations & Audio Quality Notes
+      description: Range, latency, OEM quirks, battery behavior, or errors seen in Diagnostics.

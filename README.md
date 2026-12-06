@@ -1,70 +1,139 @@
-# DialMesh 3.0 — Communication Vocale Autonome Bluetooth (AMOLED Monochrome)
+# DialMesh
 
-**DialMesh 3.0** (`3.0.0`, `versionCode = 4`) est une application Android native (Kotlin, Jetpack Compose Material 3 **AMOLED Monochrome**, C++/JNI Opus 1.5.2 aligné 16 Ko) permettant des appels vocaux chiffrés de bout en bout (E2EE) **100 % hors ligne** — sans Internet, sans Wi-Fi, sans réseau mobile, sans carte SIM et sans serveur central.
+**Private communication. Without the Internet.**
 
----
+DialMesh is a native Android voice communication app (Kotlin, Jetpack Compose AMOLED Monochrome, native C++/JNI Opus 1.5.2) designed for **100% offline, peer-to-peer encrypted voice calls over Bluetooth** — with **no Internet, no Wi-Fi, no cellular network, no SIM card, and no central server**.
 
-## Nouveautés majeures de DialMesh 3.0
-
-1. **Identité visuelle AMOLED 3.0 strictement monochrome** :
-   - Palette pur noir et niveaux de gris sans aucun accent coloré ni dégradé : Noir AMOLED `#000000`, Noir secondaire `#080808`, Cartes `#101010`, Surfaces `#171717`, Bordures `#252525`, Blanc `#FFFFFF`, Gris clair `#BDBDBD`, Gris secondaire `#858585`.
-2. **Fluidité 120 Hz & 60 Hz (`MotionSystem`)** :
-   - Animations fluides à ressorts amortis (`Spring`), transitions adaptées, contrôle complet dans l'application (*Réduire les animations* + intensité `OFF` / `SUBTLE` / `NORMAL`) combiné au réglage système Android `ANIMATOR_DURATION_SCALE`.
-   - Navigation adaptative à **6 sections principales** (*Accueil*, *Appareils*, *Appels*, *Relais*, *Diagnostics*, *Paramètres*) avec `NavigationBar` (< 600 dp) ou `NavigationRail` (≥ 600 dp), conservation d'état par onglet (`rememberSaveableStateHolder`), gestion cohérente du bouton retour (`BackHandler`), et page dédiée *Technologies Bluetooth*.
-3. **Gestion avancée des appareils (`PeerLocalProfileStore`)** :
-   - Filtres instantanés (`Tous`, `Favoris`, `Connectés`, `Détectés`), différenciation claire des états (`Connecté`, `Connexion…`, `Associé`, `Détecté`, `Déconnecté`, `Non disponible`, `Via relais`, `BLE Signalisation`).
-   - Renommage local d'un appareil (`RenamePeerAliasDialog`), gestion des favoris, dernière connexion, historique persistant des connexions (JSON atomique borné) et option contrôlable de reconnexion automatique (`autoReconnectEnabled`).
-4. **Centre de diagnostics professionnels & 7 auto-tests réels (`DiagnosticSelfTestRunner`)** :
-   - État système complet (version DialMesh 3.0, version Android, modèle, compatibilité Bluetooth, détail des permissions, transport, audio, cryptographie, routage, connexions actives, erreurs récentes).
-   - **7 tests réellement exécutés à la demande** : Disponibilité Bluetooth, Découverte, Transport, Connexion (retourne honnêtement `Non testé` si aucun appareil connecté), Audio local (cycle réel Opus 20 ms), Chiffrement E2EE (`Ed25519`/`X25519`/`HKDF`/`ChaCha20-Poly1305`/`ReplayWindow`) et Routage Mesh (`HopGuard`/`DeduplicationCache`), avec export de rapport anonymisé.
-5. **Architecture Bluetooth multi-technologies & politique audio silencieuse préservées** :
-   - **Bluetooth Classic BR/EDR (`RFCOMM`)** : transport vocal principal (validé physiquement sur Galaxy S25 ↔ Redmi 13C en v1.0).
-   - **BLE Advertising & GATT Client/Server** : découverte basse consommation, détection Dual Mode et signalisation non vocale.
-   - Zéro son de modem 56K, zéro bip artificiel, silencieux par défaut (`SoundNotificationPolicy`), zéro permission `INTERNET` ou GPS/localisation.
+> **Free for everyone:** DialMesh is built to remain free for users — no mandatory subscription, no forced ads, and no paywall on core communication features.
 
 ---
 
-## Architecture (11 modules sans dépendance circulaire)
+## Résumé en français
 
-- `:diagnostics` — Journal circulaire borné, `LogSanitizer`, télémétrie temps réel.
-- `:storage` — DataStore (`DialMeshSettings` incluant `AnimationIntensity`, `reduceAnimationsOverride`, `autoReconnectEnabled`), `TrustedPeerStore`, `FilePeerLocalProfileStore` (favoris, alias locaux, historique des connexions).
-- `:protocol` — Trames binaires v1, CRC32, framing anti-DoS, `AudioFrameHeader` 17 B, `DeduplicationCache`, `HopGuard`.
-- `:codec` — Sources officielles Xiph **Opus 1.5.2** compilées via NDK r28c en `libdialmesh_opus.so` **aligné 16 Ko (`0x4000`)** pour Android 15–17 / Galaxy S25 + contrôleur adaptatif AIMD.
-- `:audio` — `AudioRecord` (AEC/NS/AGC), `AudioTrack` basse latence, `AdaptiveJitterBuffer`, `AudioSessionManager` (API 31+ / LE Audio API 33+), `SoundNotificationPolicy`.
-- `:security` — `Ed25519`, `AndroidKeyStore` AES-256-GCM, handshake `X25519`, `ChaCha20-Poly1305` E2EE, `ReplayWindow` 128 paquets, rotation `HKDF-SHA256`, `SafetyNumber` 60 chiffres.
-- `:bluetooth` — `BluetoothConnectionManager` (RFCOMM), `AndroidBluetoothHardwareInspector`, `BleAdvertisingTransport`, `BleGattTransport`, `ClassicRfcommTransport`, `BluetoothTransportManager`.
-- `:routing` — Routage Mesh multi-sauts sans boucle, préférence chemin direct, hystérésis + confirmation.
-- `:relay` — Relais volontaire opt-in (`false` par défaut), opaque au chiffrement E2EE, arrêt d'urgence immédiat.
-- `:call` — `CallController`, pipeline vocal bidirectionnel chiffré, `DialMeshForegroundService` Android 14–16.
-- `:app` — Application Jetpack Compose AMOLED 3.0 (`6` sections principales + `Technologies Bluetooth`), `DiagnosticSelfTestRunner`, `MotionSystem`.
+**DialMesh** est une application Android native de communication vocale **100 % hors ligne**, fonctionnant exclusivement par **Bluetooth** (sans Internet, sans Wi-Fi, sans réseau mobile, sans carte SIM et sans serveur central).
+
+- **Voix en temps réel** : transportée sur **Bluetooth Classic (BR/EDR RFCOMM)** avec encodage **Opus 1.5.2 natif** (aligné 16 Ko pour Android 15–17).
+- **Découverte & signalisation** : **BLE Advertising & GATT** utilisés uniquement pour la découverte basse consommation et l'échange de métadonnées publiques (jamais pour la voix). DialMesh n'est **pas** compatible Bluetooth Mesh (SIG).
+- **Chiffrement de bout en bout (E2EE)** : `Ed25519`, `X25519`, `HKDF-SHA256`, `ChaCha20-Poly1305`, anti-rejeu 128 paquets et vérification d'empreinte (`SafetyNumber` 60 chiffres).
+- **Relais applicatifs volontaires** : désactivés par défaut (`opt-in` explicite), opaques au chiffrement E2EE, avec bouton d'arrêt immédiat.
+- **Zéro permission `INTERNET`, zéro permission GPS/localisation**, interface **AMOLED Monochrome pur (`#000000`)** fluide 120 Hz / 60 Hz et silencieuse par défaut.
 
 ---
 
-## Compilation & APK
+## How DialMesh Works
+
+### 1. Bluetooth Transport Architecture
+DialMesh separates transport roles cleanly to maximize reliability across Android hardware:
+
+- **Voice Transport — Bluetooth Classic BR/EDR (`RFCOMM`)**: All real-time voice calls and multi-hop application relay frames travel over Bluetooth Classic RFCOMM sockets using a custom binary framing protocol with CRC32 validation and DoS protection.
+- **Discovery & Signaling Only — Bluetooth Low Energy (`BLE`)**:
+  - **BLE Advertising & Scanning** broadcast a compact, non-sensitive 8-byte payload (format version, capability mask, 4-byte public NodeId prefix, active/max RFCOMM slots — zero private keys, zero audio).
+  - **BLE GATT Client & Server** exchange public identity summaries, capabilities, and bounded non-voice signaling (`<= 512 bytes`).
+  - Devices detected as `BLE Only` are **never** advertised as voice-ready and cannot receive voice calls.
+- **Not Bluetooth Mesh (SIG)**: DialMesh does **not** implement the Bluetooth SIG Mesh profile (which is designed for low-bandwidth IoT messaging, not real-time voice). Instead, DialMesh implements its own loop-free, application-layer relay routing over RFCOMM.
+
+### 2. End-to-End Encryption (E2EE)
+Every voice call is encrypted end-to-end between endpoints — intermediate relays only forward opaque encrypted packets and can never decrypt audio:
+
+- **Identity**: `Ed25519` long-term keys protected via `AndroidKeyStore` (`AES-256-GCM`).
+- **Key Exchange**: Ephemeral `X25519` Diffie-Hellman authenticated by `Ed25519` signatures.
+- **Media Encryption**: `ChaCha20-Poly1305` AEAD with AAD binding, deterministic nonces, 128-packet sliding-window anti-replay protection, and `HKDF-SHA256` key rotation.
+- **Peer Verification**: 60-digit `SafetyNumber` and short hex fingerprint (`TOFU` or `Strict Verified Only` policy).
+
+### 3. Application-Layer Relays (Opt-In)
+- **Disabled by default**: A device never relays traffic unless the user explicitly enables Relay Mode.
+- **Opaque to E2EE**: Relay nodes enforce TTL/hop limits, deduplication, rate limits, and battery guards without access to plaintext audio.
+- **Emergency Kill Switch**: Instant one-tap relay shutdown notifies neighbors immediately.
+
+### 4. Audio Engine & UI
+- **Native Opus 1.5.2**: Compiled from official Xiph.Org sources via NDK r28c with **16 KB (`0x4000`) ELF page alignment** for Android 15–17 devices (such as Samsung Galaxy S25), paired with adaptive bitrate control (AIMD), FEC/PLC, and an `AdaptiveJitterBuffer`.
+- **Silent by Default**: Zero artificial modem sounds or fake Bluetooth beeps.
+- **AMOLED Monochrome UI (`#000000`)**: Pure black monochrome Material 3 interface designed for 120 Hz and 60 Hz displays, with in-app animation controls (*Reduce Animations* and `OFF`/`SUBTLE`/`NORMAL` intensity) respecting Android's `ANIMATOR_DURATION_SCALE`.
+
+---
+
+## Physical & Technical Limitations
+
+- **Range**: Bluetooth Classic RFCOMM range is physically bounded (~10 m indoors, varying by obstacles and OEM radios).
+- **Multi-Hop Degradation**: Latency and packet loss increase with each relay hop; practical voice quality degrades beyond 2–3 hops.
+- **BLE-Only Devices**: Cannot carry DialMesh voice streams (RFCOMM is required for voice).
+- **OEM Background Restrictions**: Aggressive vendor battery managers may suspend background Bluetooth services unless the foreground service notification is kept active.
+- **Audio Hardware Contention**: Local Bluetooth HFP headsets share 2.4 GHz radio bandwidth with RFCOMM; wired/earpiece/speakerphone routes provide the most stable RFCOMM throughput.
+
+---
+
+## Real-World Testing Status (Strict Transparency)
+
+| Target / Scenario | Status | Details |
+|---|---|---|
+| **Automated Unit & Integration Suite** | **72 / 72 Passing** | Verified via `./gradlew assembleDebug testDebugUnitTest --console=plain` across all 11 modules (`0` failures). |
+| **Samsung Galaxy S25 (Android 17) ↔ Xiaomi Redmi 13C (Android 15)** | **RFCOMM validated in v1.0; v3.0 pending physical re-test** | Physical discovery and Classic RFCOMM link were validated on v1.0. The v3.0 release preserves the underlying RFCOMM/Opus/E2EE protocol but has **not yet been physically tested on USB-connected devices**. |
+| **3-Phone Physical Relay Topology (A ↔ B ↔ C)** | **Not yet physically tested** | Validated in automated multi-node integration tests (`CallModuleTest` TEST B/C/D); physical 3-phone field testing is pending. |
+
+See [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) for the full test matrix.
+
+---
+
+## Experimental / Work-in-Progress Features
+
+- **BLE GATT Signaling Interop**: Implemented and unit-tested, pending cross-OEM physical validation.
+- **Multi-Hop Physical Relay Field Tuning**: Verified in simulated integration tests; real-world 3+ device RF tuning is ongoing.
+- **Local LE Audio (LC3) Headset Routing**: Detection and routing support for API 33+ hardware; not used for peer-to-peer transport.
+
+---
+
+## Architecture (11 Strictly Acyclic Modules)
+
+| Module | Responsibility |
+|---|---|
+| `:diagnostics` | Bounded ring-buffer logger, `LogSanitizer`, real-time telemetry collector |
+| `:storage` | DataStore settings, `TrustedPeerStore`, `FilePeerLocalProfileStore` (favorites, local aliases, connection history) |
+| `:protocol` | Binary wire framing, CRC32, anti-DoS framing, `AudioFrameHeader` (17 B), `DeduplicationCache`, `HopGuard` |
+| `:codec` | Official Xiph Opus 1.5.2 (C++/JNI, 16 KB ELF aligned) + AIMD adaptive bitrate controller |
+| `:audio` | `AudioRecord` (AEC/NS/AGC), low-latency `AudioTrack`, `AdaptiveJitterBuffer`, `AudioSessionManager`, `SoundNotificationPolicy` |
+| `:security` | `Ed25519`, `AndroidKeyStore`, `X25519`, `ChaCha20-Poly1305`, 128-packet `ReplayWindow`, `HKDF-SHA256`, `SafetyNumber` |
+| `:bluetooth` | `BluetoothConnectionManager` (RFCOMM), `AndroidBluetoothHardwareInspector`, `BleAdvertisingTransport`, `BleGattTransport`, `BluetoothTransportManager` |
+| `:routing` | Loop-free multi-hop Mesh routing, direct-path preference, hysteresis |
+| `:relay` | Opt-in E2EE-opaque relay engine, emergency kill switch |
+| `:call` | `CallController`, encrypted bidirectional voice pipeline, `DialMeshForegroundService` |
+| `:app` | Jetpack Compose AMOLED 3.0 UI, `MotionSystem`, `DiagnosticSelfTestRunner` (7 real self-tests) |
+
+---
+
+## Build & Test
+
+**Requirements:** JDK 21, Android SDK (`compileSdk 36`, `minSdk 31`), NDK `28.2.13676358`, CMake `3.22.1`.
+
+```bash
+# Linux / macOS
+./gradlew assembleDebug testDebugUnitTest --console=plain
+```
 
 ```powershell
-cd C:\DialMesh
+# Windows PowerShell
 .\gradlew.bat assembleDebug testDebugUnitTest --console=plain
 ```
 
-- **APK Debug généré** : `C:\DialMesh\app\build\outputs\apk\debug\app-debug.apk`
-- **Installation sur Samsung Galaxy S25 / Xiaomi Redmi 13C** :
-  ```powershell
-  adb install -r C:\DialMesh\app\build\outputs\apk\debug\app-debug.apk
-  ```
+---
+
+## Documentation
+
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [Bluetooth Multi-Technology Design](docs/BLUETOOTH_TRANSPORTS.md)
+- [Android & Hardware Compatibility Matrix](docs/COMPATIBILITY_MATRIX.md)
+- [Android Permissions Audit (Zero Internet / Zero GPS)](docs/PERMISSIONS.md)
+- [Binary Wire Protocol](docs/PROTOCOL.md)
+- [Security & E2EE Design](docs/SECURITY.md)
+- [Testing Report](docs/TESTING_REPORT.md)
+- [Build & Install Guide](docs/BUILD_AND_INSTALL.md)
+- [Known Limitations](docs/KNOWN_LIMITATIONS.md)
+- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+- [Changelog](CHANGELOG.md)
 
 ---
 
-## Documentation complète
+## License
 
-- [Architecture détaillée](docs/ARCHITECTURE.md)
-- [Architecture Multi-Technologies Bluetooth](docs/BLUETOOTH_TRANSPORTS.md)
-- [Tableau de Compatibilité Android & Matériel](docs/COMPATIBILITY_MATRIX.md)
-- [Audit des Permissions Android](docs/PERMISSIONS.md)
-- [Protocole binaire DialMesh](docs/PROTOCOL.md)
-- [Sécurité & Chiffrement E2EE](docs/SECURITY.md)
-- [Compilation & Installation](docs/BUILD_AND_INSTALL.md)
-- [Rapport de Tests](docs/TESTING_REPORT.md)
-- [Guide de test sur 2 téléphones (S25 ↔ Redmi 13C)](docs/TESTING_TWO_PHONES.md)
-- [Guide de test sur 3 téléphones (Relais Mesh)](docs/TESTING_THREE_PHONES.md)
-- [Limitations connues](docs/KNOWN_LIMITATIONS.md)
+License selection is currently pending final maintainer confirmation (evaluating **Apache License 2.0** vs **GNU GPL v3**). All third-party dependency attributions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
