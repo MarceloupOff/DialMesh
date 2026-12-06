@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Headphones
@@ -25,21 +24,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dialmesh.app.model.AppUiState
+import com.dialmesh.app.ui.components.ExpandableSectionCard
 import com.dialmesh.app.ui.components.MetricTile
 import com.dialmesh.app.ui.components.ModernSectionCard
+import com.dialmesh.app.ui.components.MonochromeStatusBadge
+import com.dialmesh.app.ui.components.MonochromeTone
 import com.dialmesh.app.ui.components.SecondaryActionButton
-import com.dialmesh.app.ui.components.StatusChip
-import com.dialmesh.app.ui.components.technologyStatusColor
-import com.dialmesh.app.ui.theme.DialMeshPalette
+import com.dialmesh.app.ui.components.technologyStatusTone
+import com.dialmesh.app.ui.theme.AmoledPalette
 import com.dialmesh.bluetooth.BluetoothTechnology
 import com.dialmesh.bluetooth.TechnologyStatus
 
 /**
- * Dedicated DialMesh 2.0 Bluetooth Technologies screen (Section 7).
- *
- * Strictly distinguishes:
- * - Disponible / Non pris en charge / Désactivé / Autorisation manquante / Erreur / Connecté
- * - Never displays "Connecté" when a technology is merely "Disponible".
+ * DialMesh 2.1 AMOLED Monochrome Bluetooth Technologies screen.
+ * Strictly displays real inspected hardware & OS status (zero fabricated states).
  */
 @Composable
 fun BluetoothScreen(
@@ -56,7 +54,7 @@ fun BluetoothScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        item(key = "bt_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -66,12 +64,12 @@ fun BluetoothScreen(
                     Text(
                         text = "Technologies Bluetooth",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
+                        color = AmoledPalette.TextPrimary,
                     )
                     Text(
-                        text = "Capacités matérielles et état réel de chaque couche radio",
+                        text = "Capacités matérielles et état réel de chaque couche",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = AmoledPalette.TextSecondary,
                     )
                 }
                 SecondaryActionButton(
@@ -83,9 +81,9 @@ fun BluetoothScreen(
         }
 
         // Hardware & Android Summary
-        item {
+        item(key = "bt_hardware") {
             ModernSectionCard(
-                title = "Matériel & système Android",
+                title = "Matériel & Android",
                 subtitle = "${hw.deviceManufacturer.ifBlank { "Android" }} ${hw.deviceModel.ifBlank { "Appareil" }} • Android ${hw.androidVersionRelease.ifBlank { "?" }} (API ${hw.androidSdkInt})",
                 icon = Icons.Rounded.Memory,
             ) {
@@ -94,15 +92,15 @@ fun BluetoothScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     MetricTile(
-                        label = "Liens voix (RFCOMM)",
+                        label = "Liens voix RFCOMM",
                         value = "${tm.activeVoiceLinkCount}",
-                        accent = if (tm.activeVoiceLinkCount > 0) DialMeshPalette.SuccessGreen else MaterialTheme.colorScheme.primary,
+                        emphasized = tm.activeVoiceLinkCount > 0,
                         modifier = Modifier.weight(1f),
                     )
                     MetricTile(
-                        label = "Signalisation BLE GATT",
+                        label = "Signalisation GATT",
                         value = "${tm.activeSignalingOnlyLinkCount}",
-                        accent = DialMeshPalette.CyanAccent,
+                        emphasized = tm.activeSignalingOnlyLinkCount > 0,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -114,30 +112,15 @@ fun BluetoothScreen(
                         append(" • Coded PHY : ${if (hw.isLeCodedPhySupported) "Oui" else "Non"}")
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = AmoledPalette.TextSecondary,
                 )
             }
         }
 
-        // Distinction Transport vs Audio Peripherals
-        item {
+        // Full Inspected Technology Matrix
+        item(key = "bt_matrix") {
             ModernSectionCard(
-                title = "Séparation Transport vs Audio local",
-                icon = Icons.Rounded.Headphones,
-            ) {
-                Text(
-                    text = "• Transport réseau DialMesh : Bluetooth Classic RFCOMM transporte la voix Opus chiffrée E2EE et le Mesh multi-sauts. BLE & GATT servent à la découverte, l'échange de capacités et la signalisation — jamais annoncés comme lien vocal.\n" +
-                        "• Périphériques audio locaux (A2DP, HFP, LE Audio / LC3) : utilisés uniquement pour écouter et parler localement sur l'appareil, sans confusion avec le transport inter-nœuds.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        // Complete Technology Matrix
-        item {
-            ModernSectionCard(
-                title = "Matrice des technologies détectées",
+                title = "Matrice des technologies",
                 subtitle = "Statut vérifié en temps réel via les API Android",
                 icon = Icons.Rounded.Bluetooth,
                 trailing = if (!state.permissions.allBluetoothGranted) {
@@ -167,68 +150,70 @@ fun BluetoothScreen(
                                 Text(
                                     text = tech.displayName,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = AmoledPalette.TextPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
                                     text = tech.category,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = AmoledPalette.TextMuted,
                                 )
                             }
-                            StatusChip(
+                            MonochromeStatusBadge(
                                 label = status.frenchLabel,
-                                color = technologyStatusColor(status),
+                                tone = technologyStatusTone(status),
                             )
                         }
                         Text(
                             text = detail?.detail ?: "Non évalué",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = AmoledPalette.TextSecondary,
                         )
                     }
                     if (index < orderedTechs.lastIndex) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        HorizontalDivider(color = AmoledPalette.SubtleBorder)
                     }
                 }
             }
         }
 
-        // Intelligent Transport Selection History
+        // Expandable Transport Selection History
         if (tm.selectionHistory.isNotEmpty()) {
-            item {
-                ModernSectionCard(
+            item(key = "bt_selection_history") {
+                ExpandableSectionCard(
                     title = "Décisions du moteur de transport",
-                    subtitle = "Historique des sélections BluetoothTransportManager",
+                    subtitle = "${tm.selectionHistory.size} décision(s) enregistrée(s)",
                     icon = Icons.Rounded.SwapHoriz,
+                    initiallyExpanded = true,
                 ) {
                     tm.selectionHistory.take(8).forEach { dec ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     text = dec.peerName ?: dec.peerAddress,
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = AmoledPalette.TextPrimary,
                                 )
-                                StatusChip(
+                                MonochromeStatusBadge(
                                     label = dec.selectedVoiceTransport?.shortLabel
                                         ?: dec.selectedSignalingTransport?.shortLabel
                                         ?: "Indisponible",
-                                    color = if (dec.isVoiceReady) DialMeshPalette.SuccessGreen else DialMeshPalette.WarningAmber,
+                                    tone = if (dec.isVoiceReady) MonochromeTone.SOLID_WHITE else MonochromeTone.OUTLINED_WHITE,
                                 )
                             }
                             Text(
                                 text = "${dec.peerMode.frenchLabel} • ${dec.reason}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = AmoledPalette.TextSecondary,
                             )
                         }
                     }
@@ -236,15 +221,20 @@ fun BluetoothScreen(
             }
         }
 
-        item {
-            ModernSectionCard(
-                title = "À propos de Bluetooth Mesh (SIG)",
-                icon = Icons.Rounded.Info,
+        // Expandable Technical Notes
+        item(key = "bt_notes") {
+            ExpandableSectionCard(
+                title = "Transport réseau vs audio local & SIG Mesh",
+                subtitle = "Architecture Bluetooth multi-couches DialMesh",
+                icon = Icons.Rounded.Headphones,
+                initiallyExpanded = false,
             ) {
                 Text(
-                    text = "Le standard Bluetooth Mesh (SIG) repose sur des messages courts en inondation BLE et n'est pas conçu pour le streaming audio temps réel. DialMesh n'embarque pas de pile SIG Mesh factice et utilise son propre routage Mesh E2EE multi-sauts sur Bluetooth Classic RFCOMM.",
+                    text = "• Transport réseau : Bluetooth Classic RFCOMM porte la voix Opus E2EE et le Mesh multi-sauts. BLE & GATT servent à la découverte, l'échange de capacités et la signalisation uniquement.\n" +
+                        "• Audio local : A2DP, HFP et LE Audio (LC3) gèrent uniquement le périphérique d'écoute et de microphone local.\n" +
+                        "• Bluetooth Mesh (SIG) : volontairement non embarqué car inadapté au streaming vocal temps réel.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = AmoledPalette.TextSecondary,
                 )
             }
         }

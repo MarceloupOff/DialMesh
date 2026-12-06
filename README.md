@@ -1,12 +1,12 @@
-# DialMesh 2.0 — Communication Vocale Autonome Multi-Technologies Bluetooth
+# DialMesh 2.1 — Communication Vocale Autonome Multi-Technologies Bluetooth
 
-**DialMesh 2.0** est une application Android native (Kotlin, Jetpack Compose Material 3 / One UI, C++/JNI Opus 1.5.2) permettant des appels vocaux chiffrés de bout en bout (E2EE) **100 % hors ligne** — sans Internet, sans Wi-Fi, sans réseau mobile, sans carte SIM et sans serveur central.
+**DialMesh 2.1** est une application Android native (Kotlin, Jetpack Compose Material 3 **AMOLED Monochrome**, C++/JNI Opus 1.5.2) permettant des appels vocaux chiffrés de bout en bout (E2EE) **100 % hors ligne** — sans Internet, sans Wi-Fi, sans réseau mobile, sans carte SIM et sans serveur central.
 
 ---
 
-## Nouveautés majeures de DialMesh 2.0
+## Nouveautés majeures de DialMesh 2.1
 
-1. **Identité visuelle moderne (Material 3 / One UI)** : abandon complet de l'interface rétro 1990 ; mode sombre, mode clair et mode système, palette bleu électrique / cyan / ardoise, cartes arrondies, typographie moderne et retour haptique discret configurable.
+1. **Esthétique AMOLED Monochrome pur (`#000000`) & Fluid Motion** : fond noir pur `#000000`, cartes `#0A0A0A`, surfaces `#111111`, bordures `#242424`, texte `#FFFFFF` / `#A0A0A0`, zéro accent coloré ; transitions fluides Jetpack Compose (`AnimatedContent`, `AnimatedVisibility`, `animateContentSize`), animations Bluetooth pilotées par les états réels (balayage radar circulaire monochrome, connexion, flux relais, avatar d'appel réactif à l'audio réel) et respect automatique du réglage système de réduction des animations.
 2. **Architecture Bluetooth multi-technologies (`BluetoothTransportManager`)** :
    - **Bluetooth Classic BR/EDR (`RFCOMM`)** : préservé intégralement comme transport vocal principal (validé physiquement en v1.0 entre Samsung Galaxy S25 et Xiaomi Redmi 13C).
    - **BLE Advertising & Scanning** : découverte basse consommation avec charge utile compacte non sensible (8 octets, zéro clé privée).
