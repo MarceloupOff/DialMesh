@@ -17,7 +17,7 @@ androidxNavigation = "2.9.8"
 androidxDatastore = "1.2.1"
 okio = "3.9.1"
 tink = "1.20.0"
-bouncycastle = "1.80"
+bouncycastle = "1.87"
 
 junit = "4.13.2"
 robolectric = "4.16.1"
