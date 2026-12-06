@@ -1,5 +1,8 @@
 package com.dialmesh.app.model
 
+import androidx.compose.runtime.Immutable
+import com.dialmesh.app.diagnostics.DiagnosticTestResult
+import com.dialmesh.app.diagnostics.DiagnosticTestType
 import com.dialmesh.audio.AudioRouteType
 import com.dialmesh.bluetooth.AdapterRadioState
 import com.dialmesh.bluetooth.BluetoothDeviceMode
@@ -8,41 +11,62 @@ import com.dialmesh.diagnostics.DiagnosticsSnapshot
 import com.dialmesh.diagnostics.LogEntry
 import com.dialmesh.relay.RelayState
 import com.dialmesh.security.SecurityLevel
+import com.dialmesh.storage.AnimationIntensity
 import com.dialmesh.storage.AudioQualityProfile
+import com.dialmesh.storage.ConnectionHistoryEntry
 import com.dialmesh.storage.DialMeshSettings
 import com.dialmesh.storage.PrivacyAuthPolicy
 import com.dialmesh.storage.ThemeMode
 import com.dialmesh.storage.TrustedPeerRecord
 
 /**
- * Top-level navigation destinations for DialMesh 2.0.
+ * Navigation destinations for DialMesh 3.0.
+ * Primary 6 sections: HOME, DEVICES, CALL, RELAY, DIAGNOSTICS, SETTINGS.
+ * Sub-page: BLUETOOTH (accessible from DEVICES and HOME with coherent back navigation).
  */
 enum class DialMeshScreen(
     val route: String,
     val frenchTitle: String,
     val shortTabLabel: String,
+    val isPrimaryTab: Boolean = true,
 ) {
-    HOME("home", "Accueil", "Accueil"),
-    DEVICES("devices", "Réseau", "Réseau"),
-    BLUETOOTH("bluetooth", "Bluetooth", "Bluetooth"),
-    CALL("call", "Appel", "Appel"),
-    RELAY("relay", "Relais", "Relais"),
-    DIAGNOSTICS("diagnostics", "Diagnostic", "Diag"),
-    SETTINGS("settings", "Paramètres", "Réglages"),
+    HOME("home", "Accueil", "Accueil", true),
+    DEVICES("devices", "Appareils", "Appareils", true),
+    CALL("call", "Appels", "Appels", true),
+    RELAY("relay", "Relais", "Relais", true),
+    DIAGNOSTICS("diagnostics", "Diagnostics", "Diag", true),
+    SETTINGS("settings", "Paramètres", "Réglages", true),
+    BLUETOOTH("bluetooth", "Technologies Bluetooth", "Bluetooth", false),
+}
+
+enum class PeerFilterTab(val frenchLabel: String) {
+    ALL("Tous"),
+    FAVORITES("Favoris"),
+    CONNECTED("Connectés"),
+    DISCOVERED("Détectés"),
 }
 
 enum class PeerConnectivityBadge(val frenchLabel: String) {
-    DIRECT_CONNECTED("Connecté RFCOMM"),
-    REACHABLE_VIA_RELAY("Accessible via relais"),
+    DIRECT_CONNECTED("Connecté"),
+    REACHABLE_VIA_RELAY("Via relais"),
     CONNECTING("Connexion…"),
     GATT_SIGNALING_ONLY("BLE Signalisation"),
-    PAIRED_OFFLINE("Appairé"),
+    PAIRED_OFFLINE("Associé"),
     DISCOVERED_NEARBY("Détecté"),
+    DISCONNECTED("Déconnecté"),
+    UNAVAILABLE("Non disponible"),
 }
 
+@Immutable
 data class PeerListItemUi(
     val key: String,
+    val profileKey: String,
     val displayName: String,
+    val originalName: String,
+    val customAlias: String? = null,
+    val isFavorite: Boolean = false,
+    val lastConnectedEpochMs: Long? = null,
+    val lastTransportLabel: String? = null,
     val nodeIdHex: String?,
     val shortNodeId: String?,
     val bluetoothAddress: String?,
@@ -56,12 +80,15 @@ data class PeerListItemUi(
     val routeScore: Double?,
     val routeSummary: String?,
     val rssiDbm: Int?,
+    val bytesTransferred: Long = 0L,
     val safetyFingerprint: String?,
     val isVerifiedE2ee: Boolean,
     val transportSelectionReason: String? = null,
 ) {
     val canInitiateCall: Boolean
-        get() = isVoiceCapable && (nodeIdHex != null || bluetoothAddress != null)
+        get() = isVoiceCapable &&
+            connectivity != PeerConnectivityBadge.UNAVAILABLE &&
+            (nodeIdHex != null || bluetoothAddress != null)
 }
 
 enum class CallVisualPhase(
@@ -71,13 +98,14 @@ enum class CallVisualPhase(
     IDLE(0, "Prêt"),
     CONNECTING_RFCOMM(1, "Connexion Bluetooth RFCOMM…"),
     HANDSHAKE_E2EE(2, "Authentification E2EE (X25519 / Ed25519)…"),
-    DIALING_RINGING(3, "Appel en cours…"),
+    DIALING_RINGING(3, "Appel sortant en cours…"),
     INCOMING_RINGING(3, "Appel entrant chiffré"),
     ACTIVE_ENCRYPTED(4, "Appel chiffré E2EE actif"),
     RECONNECTING(2, "Reconnexion / bascule de route…"),
     ENDED_OR_FAILED(0, "Appel terminé"),
 }
 
+@Immutable
 data class CallScreenUiState(
     val isCallActiveOrPending: Boolean = false,
     val isIncomingRinging: Boolean = false,
@@ -110,6 +138,7 @@ data class CallScreenUiState(
     val statusDetailMessage: String? = null,
 )
 
+@Immutable
 data class RuntimePermissionsUiState(
     val bluetoothScanGranted: Boolean = false,
     val bluetoothConnectGranted: Boolean = false,
@@ -124,6 +153,7 @@ data class RuntimePermissionsUiState(
         get() = bluetoothScanGranted && bluetoothConnectGranted && bluetoothAdvertiseGranted
 }
 
+@Immutable
 data class SafetyVerificationDialogState(
     val peerDisplayName: String,
     val nodeIdHex: String,
@@ -132,8 +162,17 @@ data class SafetyVerificationDialogState(
     val isCurrentlyVerified: Boolean,
 )
 
+@Immutable
+data class RenamePeerDialogState(
+    val profileKey: String,
+    val originalName: String,
+    val currentAlias: String,
+)
+
 data class AppUiState(
     val currentScreen: DialMeshScreen = DialMeshScreen.HOME,
+    val previousScreen: DialMeshScreen = DialMeshScreen.HOME,
+    val activePeerFilter: PeerFilterTab = PeerFilterTab.ALL,
     val localDisplayName: String = DialMeshSettings.DEFAULT_DISPLAY_NAME,
     val localNodeIdHex: String = "",
     val localShortNodeId: String = "--------",
@@ -143,17 +182,23 @@ data class AppUiState(
     val isRfcommServerListening: Boolean = false,
     val isDiscoveringBluetooth: Boolean = false,
     val isBleScanning: Boolean = false,
+    val isTrafficActive: Boolean = false,
+    val totalMeasuredTrafficBytes: Long = 0L,
     val permissions: RuntimePermissionsUiState = RuntimePermissionsUiState(),
     val transportManagerState: BluetoothTransportManagerState = BluetoothTransportManagerState(),
     val peers: List<PeerListItemUi> = emptyList(),
+    val connectionHistory: List<ConnectionHistoryEntry> = emptyList(),
     val selectedDialTargetKey: String? = null,
     val callUi: CallScreenUiState = CallScreenUiState(),
     val relayState: RelayState = RelayState(),
     val diagnosticsSnapshot: DiagnosticsSnapshot = DiagnosticsSnapshot(),
+    val diagnosticTestResults: Map<DiagnosticTestType, DiagnosticTestResult> = emptyMap(),
+    val isRunningDiagnostics: Boolean = false,
     val recentLogs: List<LogEntry> = emptyList(),
     val settings: DialMeshSettings = DialMeshSettings(),
     val trustedPeers: List<TrustedPeerRecord> = emptyList(),
     val safetyDialog: SafetyVerificationDialogState? = null,
+    val renamePeerDialog: RenamePeerDialogState? = null,
     val transientBannerMessage: String? = null,
 ) {
     val connectedDirectCount: Int
@@ -163,6 +208,20 @@ data class AppUiState(
         get() = peers.count {
             it.connectivity == PeerConnectivityBadge.DIRECT_CONNECTED ||
                 it.connectivity == PeerConnectivityBadge.REACHABLE_VIA_RELAY
+        }
+
+    val filteredPeers: List<PeerListItemUi>
+        get() = when (activePeerFilter) {
+            PeerFilterTab.ALL -> peers
+            PeerFilterTab.FAVORITES -> peers.filter { it.isFavorite }
+            PeerFilterTab.CONNECTED -> peers.filter {
+                it.connectivity == PeerConnectivityBadge.DIRECT_CONNECTED ||
+                    it.connectivity == PeerConnectivityBadge.REACHABLE_VIA_RELAY
+            }
+            PeerFilterTab.DISCOVERED -> peers.filter {
+                it.connectivity == PeerConnectivityBadge.DISCOVERED_NEARBY ||
+                    it.connectivity == PeerConnectivityBadge.GATT_SIGNALING_ONLY
+            }
         }
 
     fun formatAudioQualityLabel(profile: AudioQualityProfile): String = when (profile) {
@@ -181,4 +240,6 @@ data class AppUiState(
         ThemeMode.DARK -> "Sombre"
         ThemeMode.LIGHT -> "Clair"
     }
+
+    fun formatAnimationIntensityLabel(intensity: AnimationIntensity): String = intensity.frenchLabel
 }

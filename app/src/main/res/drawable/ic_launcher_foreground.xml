@@ -6,7 +6,7 @@
     android:viewportHeight="108">
     <!-- Pure AMOLED Monochrome Mesh Emblem -->
     <path
-        android:strokeColor="#A0A0A0"
+        android:strokeColor="#BDBDBD"
         android:strokeWidth="4.0"
         android:strokeLineCap="round"
         android:pathData="M34,38 L74,38 L54,74 Z" />

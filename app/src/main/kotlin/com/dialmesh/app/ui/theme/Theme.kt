@@ -14,44 +14,54 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.dialmesh.storage.AnimationIntensity
 import com.dialmesh.storage.ThemeMode
 
 /**
- * DialMesh 2.1 Pure AMOLED Monochrome design tokens.
+ * DialMesh 3.0 Ultimate AMOLED Monochrome palette.
  *
- * Strictly zero color accents (no blue, cyan, purple, green, amber, or red) and zero colored
- * gradients. All hierarchy is achieved through pure black (#000000), deep charcoal surfaces
- * (#0A0A0A / #111111), subtle hairline borders (#242424), crisp white (#FFFFFF), and gray tones.
+ * Strictly zero chromatic accents and zero colored gradients:
+ * - Pure AMOLED Black: #000000
+ * - Secondary Black:   #080808
+ * - Cards:             #101010
+ * - Surfaces:          #171717
+ * - Borders:           #252525
+ * - White:             #FFFFFF
+ * - Light Gray:        #BDBDBD
+ * - Secondary Gray:    #858585
  */
 object AmoledPalette {
     val PureBlack = Color(0xFF000000)
-    val CardBlack = Color(0xFF0A0A0A)
-    val SecondarySurface = Color(0xFF111111)
-    val ElevatedSurface = Color(0xFF181818)
-    val SubtleBorder = Color(0xFF242424)
-    val StrongBorder = Color(0xFF3A3A3A)
+    val SecondaryBlack = Color(0xFF080808)
+    val CardBlack = Color(0xFF101010)
+    val SecondarySurface = Color(0xFF171717)
+    val ElevatedSurface = Color(0xFF1E1E1E)
+    val SubtleBorder = Color(0xFF252525)
+    val StrongBorder = Color(0xFF3D3D3D)
 
     val TextPrimary = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFFA0A0A0)
-    val TextMuted = Color(0xFF737373)
+    val TextLight = Color(0xFFBDBDBD)
+    val TextSecondary = Color(0xFF858585)
+    val TextMuted = Color(0xFF666666)
 
     val DisabledSurface = Color(0xFF141414)
-    val DisabledContent = Color(0xFF525252)
+    val DisabledContent = Color(0xFF4D4D4D)
 
     val IconPrimary = Color(0xFFFFFFFF)
-    val IconSecondary = Color(0xFFA0A0A0)
+    val IconSecondary = Color(0xFFBDBDBD)
     val HighContrastInverse = Color(0xFF000000)
 }
 
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
 val LocalReduceMotion = staticCompositionLocalOf { false }
+val LocalAnimationIntensity = staticCompositionLocalOf { AnimationIntensity.NORMAL }
 
 private val DialMeshAmoledColorScheme = darkColorScheme(
     primary = AmoledPalette.TextPrimary,
     onPrimary = AmoledPalette.PureBlack,
     primaryContainer = AmoledPalette.ElevatedSurface,
     onPrimaryContainer = AmoledPalette.TextPrimary,
-    secondary = Color(0xFFD4D4D4),
+    secondary = AmoledPalette.TextLight,
     onSecondary = AmoledPalette.PureBlack,
     secondaryContainer = AmoledPalette.SecondarySurface,
     onSecondaryContainer = AmoledPalette.TextPrimary,
@@ -64,14 +74,14 @@ private val DialMeshAmoledColorScheme = darkColorScheme(
     surface = AmoledPalette.CardBlack,
     onSurface = AmoledPalette.TextPrimary,
     surfaceVariant = AmoledPalette.SecondarySurface,
-    onSurfaceVariant = AmoledPalette.TextSecondary,
+    onSurfaceVariant = AmoledPalette.TextLight,
     surfaceContainerLowest = AmoledPalette.PureBlack,
-    surfaceContainerLow = AmoledPalette.CardBlack,
-    surfaceContainer = AmoledPalette.SecondarySurface,
-    surfaceContainerHigh = AmoledPalette.ElevatedSurface,
-    surfaceContainerHighest = Color(0xFF1F1F1F),
+    surfaceContainerLow = AmoledPalette.SecondaryBlack,
+    surfaceContainer = AmoledPalette.CardBlack,
+    surfaceContainerHigh = AmoledPalette.SecondarySurface,
+    surfaceContainerHighest = AmoledPalette.ElevatedSurface,
     outline = AmoledPalette.SubtleBorder,
-    outlineVariant = Color(0xFF1A1A1A),
+    outlineVariant = AmoledPalette.SecondarySurface,
     error = AmoledPalette.TextPrimary,
     onError = AmoledPalette.PureBlack,
     errorContainer = AmoledPalette.ElevatedSurface,
@@ -156,6 +166,8 @@ private val DialMeshAmoledTypography = Typography(
 fun DialMeshTheme(
     @Suppress("UNUSED_PARAMETER") themeMode: ThemeMode = ThemeMode.DARK,
     hapticsEnabled: Boolean = true,
+    reduceAnimationsOverride: Boolean = false,
+    animationIntensity: AnimationIntensity = AnimationIntensity.NORMAL,
     reduceMotionOverride: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
@@ -170,11 +182,13 @@ fun DialMeshTheme(
             scale == 0f
         }.getOrDefault(false)
     }
-    val reduceMotion = reduceMotionOverride ?: systemReduceMotion
+    val effectiveReduce = reduceMotionOverride
+        ?: (systemReduceMotion || reduceAnimationsOverride || animationIntensity == AnimationIntensity.OFF)
 
     CompositionLocalProvider(
         LocalHapticsEnabled provides hapticsEnabled,
-        LocalReduceMotion provides reduceMotion,
+        LocalReduceMotion provides effectiveReduce,
+        LocalAnimationIntensity provides if (effectiveReduce) AnimationIntensity.OFF else animationIntensity,
     ) {
         MaterialTheme(
             colorScheme = DialMeshAmoledColorScheme,

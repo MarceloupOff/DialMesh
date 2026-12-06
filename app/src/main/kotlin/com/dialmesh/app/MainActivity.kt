@@ -95,10 +95,13 @@ class MainActivity : ComponentActivity() {
             DialMeshTheme(
                 themeMode = state.settings.themeMode,
                 hapticsEnabled = state.settings.hapticFeedbackEnabled,
+                reduceAnimationsOverride = state.settings.reduceAnimationsOverride,
+                animationIntensity = state.settings.animationIntensity,
             ) {
                 DialMeshAppShell(
                     state = state,
                     onNavigate = viewModel::navigateTo,
+                    onNavigateBack = viewModel::navigateBack,
                     onRequestBluetoothPermissions = ::requestBluetoothAndNotificationPermissions,
                     onRequestEnableBluetooth = ::requestEnableBluetooth,
                     onRequestDiscoverable = ::requestBluetoothDiscoverable,
@@ -120,6 +123,7 @@ class MainActivity : ComponentActivity() {
                             viewModel.refreshBondedDevices()
                         }
                     },
+                    onSelectPeerFilter = viewModel::selectPeerFilter,
                     onConnectRfcomm = { peer ->
                         if (!isGranted(Manifest.permission.BLUETOOTH_CONNECT)) {
                             requestBluetoothAndNotificationPermissions()
@@ -128,6 +132,11 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDisconnectRfcomm = viewModel::disconnectRfcommFromPeer,
+                    onTogglePeerFavorite = viewModel::togglePeerFavorite,
+                    onOpenRenamePeer = viewModel::openRenamePeerDialog,
+                    onSavePeerAlias = viewModel::savePeerAlias,
+                    onDismissRenamePeer = viewModel::dismissRenamePeerDialog,
+                    onClearConnectionHistory = viewModel::clearConnectionHistory,
                     onCallPeer = ::initiateCallWithMicPermissionGuard,
                     onAcceptIncoming = ::acceptIncomingWithMicPermissionGuard,
                     onRejectIncoming = viewModel::rejectIncomingCall,
@@ -150,13 +159,18 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onStopRelayImmediately = viewModel::stopRelayImmediately,
+                    onRunAllDiagnosticTests = viewModel::runAllDiagnosticTests,
+                    onRunSingleDiagnosticTest = viewModel::runDiagnosticTest,
                     onCopyDiagnosticReport = ::copySanitizedDiagnosticsToClipboard,
                     onClearLogs = viewModel::clearDiagnosticLogs,
                     onUpdateDisplayName = viewModel::updateDisplayName,
                     onUpdateThemeMode = viewModel::updateThemeMode,
+                    onUpdateReduceAnimations = viewModel::updateReduceAnimationsOverride,
+                    onUpdateAnimationIntensity = viewModel::updateAnimationIntensity,
                     onUpdateHapticFeedback = viewModel::updateHapticFeedbackEnabled,
                     onUpdateSoundNotifications = viewModel::updateSoundNotificationsEnabled,
                     onUpdateBleDiscovery = viewModel::updateBleDiscoveryEnabled,
+                    onUpdateAutoReconnect = viewModel::updateAutoReconnectEnabled,
                     onUpdateAudioQuality = viewModel::updateAudioQuality,
                     onUpdateMaxRelayConnections = viewModel::updateMaxRelayConnections,
                     onUpdatePrivacyPolicy = viewModel::updatePrivacyPolicy,

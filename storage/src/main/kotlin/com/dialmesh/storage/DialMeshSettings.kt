@@ -50,21 +50,40 @@ enum class ThemeMode {
     }
 }
 
+@Serializable
+enum class AnimationIntensity(val frenchLabel: String, val durationMultiplier: Float) {
+    OFF("Désactivées", 0.0f),
+    SUBTLE("Subtiles", 0.65f),
+    NORMAL("Fluides (120 Hz)", 1.0f),
+    ;
+
+    companion object {
+        fun fromNameOrDefault(
+            name: String?,
+            default: AnimationIntensity = NORMAL,
+        ): AnimationIntensity = entries.firstOrNull { it.name == name } ?: default
+    }
+}
+
 /**
- * Persisted user settings for DialMesh 2.0.
+ * Persisted user settings for DialMesh 3.0.
  *
  * Strict defaults:
  * - [relayModeEnabled] = `false` (explicit user opt-in required).
  * - [soundNotificationsEnabled] = `false` (silent by default; zero synthetic modem or Bluetooth sounds).
  * - [hapticFeedbackEnabled] = `true` (discrete configurable haptic feedback).
+ * - [autoReconnectEnabled] = `true` (controlled exponential backoff reconnect on dropped links).
  */
 @Serializable
 data class DialMeshSettings(
     val displayName: String = DEFAULT_DISPLAY_NAME,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val reduceAnimationsOverride: Boolean = false,
+    val animationIntensity: AnimationIntensity = AnimationIntensity.NORMAL,
     val hapticFeedbackEnabled: Boolean = true,
     val soundNotificationsEnabled: Boolean = false,
     val bleDiscoveryEnabled: Boolean = true,
+    val autoReconnectEnabled: Boolean = true,
     val audioQuality: AudioQualityProfile = AudioQualityProfile.BALANCED_20K,
     val relayModeEnabled: Boolean = false,
     val maxRelayConnections: Int = 3,

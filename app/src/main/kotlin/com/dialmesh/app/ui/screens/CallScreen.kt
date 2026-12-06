@@ -42,9 +42,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.model.CallVisualPhase
+import com.dialmesh.app.ui.components.ActiveMicIndicator
 import com.dialmesh.app.ui.components.CircularCallButton
 import com.dialmesh.app.ui.components.ConnectingArcIndicator
 import com.dialmesh.app.ui.components.ExpandableSectionCard
+import com.dialmesh.app.ui.components.MeasuredTrafficPulseIndicator
 import com.dialmesh.app.ui.components.MetricTile
 import com.dialmesh.app.ui.components.ModernSectionCard
 import com.dialmesh.app.ui.components.MonochromeCallAvatar
@@ -172,7 +174,7 @@ fun CallScreen(
                     }
                 }
 
-                // E2EE & Transport Badges
+                // E2EE, Transport & Real Active Mic Badges
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -192,6 +194,10 @@ fun CallScreen(
                         )
                     }
                 }
+                ActiveMicIndicator(
+                    isMicActiveAndUnmuted = isActiveCall && !call.isMicMuted,
+                    micLevelNormalized = call.txMicLevelNormalized,
+                )
             }
         }
 
@@ -322,6 +328,10 @@ fun CallScreen(
                         MetricTile("Latence", "${call.estimatedLatencyMs} ms", modifier = Modifier.weight(1f))
                         MetricTile("Pertes", "${"%.1f".format(call.packetLossPercent)}%", modifier = Modifier.weight(1f))
                     }
+                    MeasuredTrafficPulseIndicator(
+                        isTrafficActive = state.isTrafficActive,
+                        totalBytes = state.totalMeasuredTrafficBytes,
+                    )
                 }
             }
 

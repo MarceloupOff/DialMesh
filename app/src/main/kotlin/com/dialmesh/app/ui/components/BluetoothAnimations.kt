@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,10 +43,7 @@ import com.dialmesh.app.ui.theme.LocalReduceMotion
 
 /**
  * Monochrome circular radar sweep animation driven strictly by the real Bluetooth scanning state.
- *
- * Battery & Reduced-Motion guarantee:
- * - Infinite animation runs ONLY when [isScanning] is `true` AND [LocalReduceMotion] is `false`.
- * - When idle (`isScanning == false`), zero animation frames are scheduled.
+ * Zero animation frames are scheduled while idle or when reduced-motion is enabled.
  */
 @Composable
 fun BluetoothScanRadarIndicator(
@@ -65,7 +63,7 @@ fun BluetoothScanRadarIndicator(
                 initialValue = 0f,
                 targetValue = 360f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1_900, easing = LinearEasing),
+                    animation = tween(durationMillis = 1_850, easing = LinearEasing),
                     repeatMode = RepeatMode.Restart,
                 ),
                 label = "radarSweepAngle",
@@ -74,7 +72,7 @@ fun BluetoothScanRadarIndicator(
                 initialValue = 0.28f,
                 targetValue = 0.96f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1_900, easing = FastOutSlowInEasing),
+                    animation = tween(durationMillis = 1_850, easing = FastOutSlowInEasing),
                     repeatMode = RepeatMode.Restart,
                 ),
                 label = "radarPulseRadius",
@@ -96,7 +94,6 @@ fun BluetoothScanRadarIndicator(
                     center = center,
                     style = Stroke(width = 1.2f),
                 )
-                // Expanding monochrome pulse wave
                 val pulseAlpha = (1f - pulseRadius).coerceIn(0f, 0.55f)
                 drawCircle(
                     color = AmoledPalette.TextPrimary.copy(alpha = pulseAlpha),
@@ -104,7 +101,6 @@ fun BluetoothScanRadarIndicator(
                     center = center,
                     style = Stroke(width = 2.0f),
                 )
-                // Crisp rotating monochrome radar arc
                 val arcInset = radius * 0.05f
                 drawArc(
                     color = AmoledPalette.TextPrimary,
@@ -180,7 +176,7 @@ fun ConnectingArcIndicator(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 950, easing = LinearEasing),
+            animation = tween(durationMillis = 900, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "connectingAngle",
@@ -197,6 +193,96 @@ fun ConnectingArcIndicator(
             sweepAngle = 110f,
             useCenter = false,
             style = Stroke(width = 2.4f, cap = StrokeCap.Round),
+        )
+    }
+}
+
+/**
+ * Subtle monochrome data-transfer indicator animated ONLY during genuinely measured traffic.
+ */
+@Composable
+fun MeasuredTrafficPulseIndicator(
+    isTrafficActive: Boolean,
+    totalBytes: Long,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val pulseAlpha = if (isTrafficActive && !reduceMotion) {
+        val transition = rememberInfiniteTransition(label = "trafficPulse")
+        transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "trafficDotAlpha",
+        ).value
+    } else {
+        if (isTrafficActive) 1.0f else 0.35f
+    }
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(AmoledPalette.SecondarySurface)
+            .border(1.dp, AmoledPalette.SubtleBorder, RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(AmoledPalette.TextPrimary.copy(alpha = pulseAlpha)),
+        )
+        Text(
+            text = if (totalBytes > 0L) "Trafic : ${totalBytes / 1024} Ko" else "Aucun trafic",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isTrafficActive) AmoledPalette.TextPrimary else AmoledPalette.TextSecondary,
+        )
+    }
+}
+
+/**
+ * Discrete monochrome indicator shown ONLY while the local microphone is genuinely active and unmuted
+ * during an active call, reacting strictly to real RMS [micLevelNormalized].
+ */
+@Composable
+fun ActiveMicIndicator(
+    isMicActiveAndUnmuted: Boolean,
+    micLevelNormalized: Float,
+    modifier: Modifier = Modifier,
+) {
+    if (!isMicActiveAndUnmuted) return
+    val reduceMotion = LocalReduceMotion.current
+    val clamped = micLevelNormalized.coerceIn(0f, 1f)
+    val dotScale by animateFloatAsState(
+        targetValue = if (reduceMotion) 1f else 0.85f + (clamped * 0.45f),
+        animationSpec = tween(durationMillis = if (reduceMotion) 1 else 90),
+        label = "activeMicScale",
+    )
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(AmoledPalette.SecondarySurface)
+            .border(1.dp, AmoledPalette.StrongBorder, RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Mic,
+            contentDescription = null,
+            tint = AmoledPalette.TextPrimary,
+            modifier = Modifier.size((13f * dotScale).dp),
+        )
+        Text(
+            text = if (clamped > 0.03f) "Micro actif • voix détectée" else "Micro actif",
+            style = MaterialTheme.typography.labelSmall,
+            color = AmoledPalette.TextPrimary,
         )
     }
 }
@@ -236,7 +322,7 @@ fun RelayDataFlowIndicator(
                 initialValue = 0f,
                 targetValue = 1f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 1_600, easing = LinearEasing),
+                    animation = tween(durationMillis = 1_550, easing = LinearEasing),
                     repeatMode = RepeatMode.Restart,
                 ),
                 label = "relayPacketDot",
@@ -259,7 +345,6 @@ fun RelayDataFlowIndicator(
                 strokeWidth = 2f,
                 cap = StrokeCap.Round,
             )
-            // Center relay node marker
             drawCircle(
                 color = if (isRelayActive) AmoledPalette.TextPrimary else AmoledPalette.DisabledContent,
                 radius = 5.5f,
@@ -269,7 +354,7 @@ fun RelayDataFlowIndicator(
                 val x1 = size.width * progress
                 val x2 = size.width * ((progress + 0.5f) % 1f)
                 drawCircle(AmoledPalette.TextPrimary, radius = 3.5f, center = Offset(x1, y))
-                drawCircle(AmoledPalette.TextSecondary, radius = 2.8f, center = Offset(x2, y))
+                drawCircle(AmoledPalette.TextLight, radius = 2.8f, center = Offset(x2, y))
             }
         }
 
@@ -311,7 +396,7 @@ fun MonochromeCallAvatar(
     }
     val ringScale by animateFloatAsState(
         targetValue = targetRingScale,
-        animationSpec = tween(durationMillis = if (reduceMotion) 1 else 100),
+        animationSpec = tween(durationMillis = if (reduceMotion) 1 else 90),
         label = "avatarAudioRing",
     )
 

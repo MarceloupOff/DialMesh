@@ -49,13 +49,17 @@ import com.dialmesh.relay.RelayEngine
 import com.dialmesh.routing.MeshRouter
 import com.dialmesh.security.DialMeshSecurityManager
 import com.dialmesh.security.SoftwareMasterKeyWrapper
+import com.dialmesh.storage.ConnectionHistoryEventType
 import com.dialmesh.storage.DataStoreSettingsRepository
 import com.dialmesh.storage.FileKeyBlobStore
+import com.dialmesh.storage.FilePeerLocalProfileStore
 import com.dialmesh.storage.FileTrustedPeerStore
 import com.dialmesh.storage.InMemoryKeyBlobStore
+import com.dialmesh.storage.InMemoryPeerLocalProfileStore
 import com.dialmesh.storage.InMemorySettingsRepository
 import com.dialmesh.storage.InMemoryTrustedPeerStore
 import com.dialmesh.storage.KeyBlobStore
+import com.dialmesh.storage.PeerLocalProfileStore
 import com.dialmesh.storage.SettingsRepository
 import com.dialmesh.storage.TrustedPeerStore
 import kotlinx.coroutines.CoroutineScope
@@ -76,6 +80,7 @@ class DialMeshContainer(
     val diagnostics: DiagnosticsCollector,
     val settingsRepository: SettingsRepository,
     val trustedPeerStore: TrustedPeerStore,
+    val peerProfileStore: PeerLocalProfileStore,
     val keyBlobStore: KeyBlobStore,
     val securityManager: DialMeshSecurityManager,
     val permissionChecker: BluetoothPermissionChecker,
@@ -112,6 +117,42 @@ class DialMeshContainer(
                     transportManager.bleAdvertisingTransport.stop()
                 } else if (transport.isEnabled && permissionChecker.hasConnectPermission()) {
                     ensureBluetoothServicesStarted()
+                }
+            }
+        }
+
+        // Record genuine RFCOMM connection lifecycle transitions into persisted local history
+        appScope.launch {
+            connectionManager.linkEvents.collect { event ->
+                when (event) {
+                    is com.dialmesh.bluetooth.BluetoothLinkEvent.PeerConnected -> {
+                        peerProfileStore.recordConnectionEvent(
+                            peerKey = event.peer.bluetoothAddress,
+                            peerName = event.peer.displayName,
+                            transportLabel = "RFCOMM",
+                            eventType = ConnectionHistoryEventType.CONNECTED,
+                            detail = "Session confirmée (${event.peer.nodeId.shortId()})",
+                        )
+                    }
+                    is com.dialmesh.bluetooth.BluetoothLinkEvent.PeerDisconnected -> {
+                        peerProfileStore.recordConnectionEvent(
+                            peerKey = event.address,
+                            peerName = event.nodeId.shortId(),
+                            transportLabel = "RFCOMM",
+                            eventType = ConnectionHistoryEventType.DISCONNECTED,
+                            detail = event.reason,
+                        )
+                    }
+                    is com.dialmesh.bluetooth.BluetoothLinkEvent.ConnectionFailed -> {
+                        peerProfileStore.recordConnectionEvent(
+                            peerKey = event.address,
+                            peerName = event.address,
+                            transportLabel = "RFCOMM",
+                            eventType = ConnectionHistoryEventType.FAILED,
+                            detail = event.reason,
+                        )
+                    }
+                    else -> Unit
                 }
             }
         }
@@ -195,6 +236,7 @@ class DialMeshContainer(
             val diagnostics = DiagnosticsCollector(logger = logger)
             val settingsRepo = DataStoreSettingsRepository(context = appCtx, logger = logger)
             val trustedStore = FileTrustedPeerStore(context = appCtx, logger = logger)
+            val peerProfileStore = FilePeerLocalProfileStore(context = appCtx, logger = logger)
             val keyBlobStore = FileKeyBlobStore(context = appCtx)
 
             val securityManager = DialMeshSecurityManager.create(
@@ -301,6 +343,7 @@ class DialMeshContainer(
                 diagnostics = diagnostics,
                 settingsRepository = settingsRepo,
                 trustedPeerStore = trustedStore,
+                peerProfileStore = peerProfileStore,
                 keyBlobStore = keyBlobStore,
                 securityManager = securityManager,
                 permissionChecker = permChecker,
@@ -331,6 +374,7 @@ class DialMeshContainer(
             val diagnostics = DiagnosticsCollector(logger = logger)
             val settingsRepo = InMemorySettingsRepository()
             val trustedStore = InMemoryTrustedPeerStore()
+            val peerProfileStore = InMemoryPeerLocalProfileStore()
             val keyBlobStore = InMemoryKeyBlobStore()
 
             val securityManager = DialMeshSecurityManager.create(
@@ -469,6 +513,7 @@ class DialMeshContainer(
                 diagnostics = diagnostics,
                 settingsRepository = settingsRepo,
                 trustedPeerStore = trustedStore,
+                peerProfileStore = peerProfileStore,
                 keyBlobStore = keyBlobStore,
                 securityManager = securityManager,
                 permissionChecker = permChecker,
