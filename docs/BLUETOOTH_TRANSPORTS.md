@@ -1,6 +1,6 @@
-# Architecture Multi-Technologies Bluetooth — DialMesh 2.0
+# Architecture Multi-Technologies Bluetooth — DialMesh 3.0
 
-DialMesh 2.0 introduit une couche Bluetooth modulaire (`:bluetooth`) coordonnée par `BluetoothTransportManager`, capable d'inspecter les capacités matérielles réelles d'Android et de sélectionner le transport adapté sans jamais casser la liaison vocale **Bluetooth Classic RFCOMM** déjà validée entre le Samsung Galaxy S25 et le Xiaomi Redmi 13C.
+DialMesh 3.0 s'appuie sur une couche Bluetooth modulaire (`:bluetooth`) coordonnée par `BluetoothTransportManager`, capable d'inspecter les capacités matérielles réelles d'Android et de sélectionner le transport adapté sans jamais casser la liaison vocale **Bluetooth Classic RFCOMM** déjà validée en v1.0 entre le Samsung Galaxy S25 et le Xiaomi Redmi 13C.
 
 ---
 

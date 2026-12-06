@@ -1,8 +1,8 @@
-# Tableau de Compatibilité — DialMesh 2.0
+# Tableau de Compatibilité — DialMesh 3.0
 
 ## 1. Compatibilité Android
 
-| Version Android | Niveau API | Support DialMesh 2.0 | Notes techniques |
+| Version Android | Niveau API | Support DialMesh 3.0 | Notes techniques |
 |---|---:|---|---|
 | Android 12 / 12L | 31–32 | **Supporté** (`minSdk = 31`) | Permissions Bluetooth granulaires sans localisation (`neverForLocation`), `setCommunicationDevice`, `Ed25519`/`X25519`. LE Audio non disponible sur API < 33. |
 | Android 13 | 33 | **Supporté** | Ajout `POST_NOTIFICATIONS`, détection native `isLeAudioSupported()` (selon matériel). |
@@ -31,5 +31,5 @@
 
 | Paire / Topologie | Transport voix | Découverte | État de validation |
 |---|---|---|---|
-| **Samsung Galaxy S25 (Android 17) ↔ Xiaomi Redmi 13C (Android 15)** | Classic RFCOMM + Opus 1.5.2 + E2EE | Classic + BLE Dual Mode | Liaison RFCOMM v1.0 validée physiquement par l'utilisateur ; régression v2.0 à revalider après installation de l'APK 2.0. |
+| **Samsung Galaxy S25 (Android 17) ↔ Xiaomi Redmi 13C (Android 15)** | Classic RFCOMM + Opus 1.5.2 + E2EE | Classic + BLE Dual Mode | Liaison RFCOMM v1.0 validée physiquement par l'utilisateur ; régression v3.0 **non encore testée physiquement** (à valider après installation de l'APK 3.0). |
 | **Topologie 3 téléphones (A ↔ Relais B ↔ C)** | Classic RFCOMM multi-sauts E2EE | Classic + BLE | Validée en tests d'intégration simulés (`CallModuleTest` TEST B/C/D) ; à valider physiquement sur 3 téléphones. |

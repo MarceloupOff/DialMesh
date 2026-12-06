@@ -1,8 +1,8 @@
-# Audit des Permissions Android — DialMesh 2.0
+# Audit des Permissions Android — DialMesh 3.0
 
 ## 1. Principe de moindre privilège
 
-DialMesh 2.0 ne demande **que** les permissions techniquement indispensables à la communication vocale autonome par Bluetooth :
+DialMesh 3.0 ne demande **que** les permissions techniquement indispensables à la communication vocale autonome par Bluetooth :
 
 - **ZÉRO permission `android.permission.INTERNET`** (aucune connexion serveur, aucune télémétrie distante).
 - **ZÉRO permission de localisation (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`)** grâce à `minSdk = 31` et `android:usesPermissionFlags="neverForLocation"` sur `BLUETOOTH_SCAN`.
