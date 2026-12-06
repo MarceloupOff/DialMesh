@@ -50,7 +50,7 @@ jobs:
         run: ./gradlew assembleDebug testDebugUnitTest --console=plain
 
       - name: Publish JUnit Test Results to GitHub Checks
-        uses: dorny/test-reporter@v1
+        uses: dorny/test-reporter@v2
         if: always()
         with:
           name: DialMesh Unit Tests (JUnit)
