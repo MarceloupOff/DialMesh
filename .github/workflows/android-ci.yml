@@ -32,13 +32,18 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Set up Android SDK, NDK & CMake
-        uses: android-actions/setup-android@v3
-
-      - name: Install required SDK components (API 36, NDK 28.2, CMake 3.22.1)
+      - name: Install required Android SDK components (API 36, NDK 28.2, CMake 3.22.1)
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;28.2.13676358" \
+            "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -47,11 +52,12 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Compile Debug & Run All Unit Tests
+        id: gradle-build
         run: ./gradlew assembleDebug testDebugUnitTest --console=plain
 
       - name: Publish JUnit Test Results to GitHub Checks
-        uses: dorny/test-reporter@v1
-        if: always()
+        uses: dorny/test-reporter@v2
+        if: always() && (steps.gradle-build.outcome == 'success' || steps.gradle-build.outcome == 'failure')
         with:
           name: DialMesh Unit Tests (JUnit)
           path: "**/build/test-results/testDebugUnitTest/TEST-*.xml"
