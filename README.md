@@ -1,36 +1,42 @@
-# DialMesh 2.1 — Communication Vocale Autonome Multi-Technologies Bluetooth
+# DialMesh 3.0 — Communication Vocale Autonome Bluetooth (AMOLED Monochrome)
 
-**DialMesh 2.1** est une application Android native (Kotlin, Jetpack Compose Material 3 **AMOLED Monochrome**, C++/JNI Opus 1.5.2) permettant des appels vocaux chiffrés de bout en bout (E2EE) **100 % hors ligne** — sans Internet, sans Wi-Fi, sans réseau mobile, sans carte SIM et sans serveur central.
+**DialMesh 3.0** (`3.0.0`, `versionCode = 4`) est une application Android native (Kotlin, Jetpack Compose Material 3 **AMOLED Monochrome**, C++/JNI Opus 1.5.2 aligné 16 Ko) permettant des appels vocaux chiffrés de bout en bout (E2EE) **100 % hors ligne** — sans Internet, sans Wi-Fi, sans réseau mobile, sans carte SIM et sans serveur central.
 
 ---
 
-## Nouveautés majeures de DialMesh 2.1
+## Nouveautés majeures de DialMesh 3.0
 
-1. **Esthétique AMOLED Monochrome pur (`#000000`) & Fluid Motion** : fond noir pur `#000000`, cartes `#0A0A0A`, surfaces `#111111`, bordures `#242424`, texte `#FFFFFF` / `#A0A0A0`, zéro accent coloré ; transitions fluides Jetpack Compose (`AnimatedContent`, `AnimatedVisibility`, `animateContentSize`), animations Bluetooth pilotées par les états réels (balayage radar circulaire monochrome, connexion, flux relais, avatar d'appel réactif à l'audio réel) et respect automatique du réglage système de réduction des animations.
-2. **Architecture Bluetooth multi-technologies (`BluetoothTransportManager`)** :
-   - **Bluetooth Classic BR/EDR (`RFCOMM`)** : préservé intégralement comme transport vocal principal (validé physiquement en v1.0 entre Samsung Galaxy S25 et Xiaomi Redmi 13C).
-   - **BLE Advertising & Scanning** : découverte basse consommation avec charge utile compacte non sensible (8 octets, zéro clé privée).
-   - **BLE GATT Client & Server** : service DialMesh v2 versionné (Identité publique, Capacités, Signalisation non vocale, Statut).
-   - **Détection Dual Mode automatique** : distingue `Dual Mode (Classic + BLE)`, `Classic uniquement` et `BLE uniquement` (les appareils BLE uniquement ne sont jamais annoncés comme compatibles voix).
-   - **Écran dédié Technologies Bluetooth** : affiche le statut réel (`Disponible`, `Non pris en charge`, `Désactivé`, `Autorisation manquante`, `Erreur`, `Connecté`) de Classic, RFCOMM, BLE, GATT Client/Server, Advertising, Bluetooth Mesh (SIG), A2DP, HFP et LE Audio (LC3).
-3. **Politique sonore stricte** : suppression totale des sons de modem 56K et absence de faux bips Bluetooth ; application silencieuse par défaut (`SoundNotificationPolicy`).
-4. **Optimisation Audio & Diagnostics professionnels** : séparation stricte entre transport RFCOMM et périphériques audio locaux (écouteur, haut-parleur, USB-C, casque Bluetooth HFP / LE Audio), télémétrie Opus temps réel (latence, jitter, pertes, débit, FEC/PLC) et export de rapport anonymisé.
+1. **Identité visuelle AMOLED 3.0 strictement monochrome** :
+   - Palette pur noir et niveaux de gris sans aucun accent coloré ni dégradé : Noir AMOLED `#000000`, Noir secondaire `#080808`, Cartes `#101010`, Surfaces `#171717`, Bordures `#252525`, Blanc `#FFFFFF`, Gris clair `#BDBDBD`, Gris secondaire `#858585`.
+2. **Fluidité 120 Hz & 60 Hz (`MotionSystem`)** :
+   - Animations fluides à ressorts amortis (`Spring`), transitions adaptées, contrôle complet dans l'application (*Réduire les animations* + intensité `OFF` / `SUBTLE` / `NORMAL`) combiné au réglage système Android `ANIMATOR_DURATION_SCALE`.
+   - Navigation adaptative à **6 sections principales** (*Accueil*, *Appareils*, *Appels*, *Relais*, *Diagnostics*, *Paramètres*) avec `NavigationBar` (< 600 dp) ou `NavigationRail` (≥ 600 dp), conservation d'état par onglet (`rememberSaveableStateHolder`), gestion cohérente du bouton retour (`BackHandler`), et page dédiée *Technologies Bluetooth*.
+3. **Gestion avancée des appareils (`PeerLocalProfileStore`)** :
+   - Filtres instantanés (`Tous`, `Favoris`, `Connectés`, `Détectés`), différenciation claire des états (`Connecté`, `Connexion…`, `Associé`, `Détecté`, `Déconnecté`, `Non disponible`, `Via relais`, `BLE Signalisation`).
+   - Renommage local d'un appareil (`RenamePeerAliasDialog`), gestion des favoris, dernière connexion, historique persistant des connexions (JSON atomique borné) et option contrôlable de reconnexion automatique (`autoReconnectEnabled`).
+4. **Centre de diagnostics professionnels & 7 auto-tests réels (`DiagnosticSelfTestRunner`)** :
+   - État système complet (version DialMesh 3.0, version Android, modèle, compatibilité Bluetooth, détail des permissions, transport, audio, cryptographie, routage, connexions actives, erreurs récentes).
+   - **7 tests réellement exécutés à la demande** : Disponibilité Bluetooth, Découverte, Transport, Connexion (retourne honnêtement `Non testé` si aucun appareil connecté), Audio local (cycle réel Opus 20 ms), Chiffrement E2EE (`Ed25519`/`X25519`/`HKDF`/`ChaCha20-Poly1305`/`ReplayWindow`) et Routage Mesh (`HopGuard`/`DeduplicationCache`), avec export de rapport anonymisé.
+5. **Architecture Bluetooth multi-technologies & politique audio silencieuse préservées** :
+   - **Bluetooth Classic BR/EDR (`RFCOMM`)** : transport vocal principal (validé physiquement sur Galaxy S25 ↔ Redmi 13C en v1.0).
+   - **BLE Advertising & GATT Client/Server** : découverte basse consommation, détection Dual Mode et signalisation non vocale.
+   - Zéro son de modem 56K, zéro bip artificiel, silencieux par défaut (`SoundNotificationPolicy`), zéro permission `INTERNET` ou GPS/localisation.
 
 ---
 
 ## Architecture (11 modules sans dépendance circulaire)
 
 - `:diagnostics` — Journal circulaire borné, `LogSanitizer`, télémétrie temps réel.
-- `:storage` — DataStore (`ThemeMode`, haptique, silencieux par défaut, mode relais `false` par défaut), pairs de confiance.
-- `:protocol` — Trames binaires v1, CRC32, framing anti-DoS, `AudioFrameHeader` 17 B, déduplication & garde TTL.
+- `:storage` — DataStore (`DialMeshSettings` incluant `AnimationIntensity`, `reduceAnimationsOverride`, `autoReconnectEnabled`), `TrustedPeerStore`, `FilePeerLocalProfileStore` (favoris, alias locaux, historique des connexions).
+- `:protocol` — Trames binaires v1, CRC32, framing anti-DoS, `AudioFrameHeader` 17 B, `DeduplicationCache`, `HopGuard`.
 - `:codec` — Sources officielles Xiph **Opus 1.5.2** compilées via NDK r28c en `libdialmesh_opus.so` **aligné 16 Ko (`0x4000`)** pour Android 15–17 / Galaxy S25 + contrôleur adaptatif AIMD.
 - `:audio` — `AudioRecord` (AEC/NS/AGC), `AudioTrack` basse latence, `AdaptiveJitterBuffer`, `AudioSessionManager` (API 31+ / LE Audio API 33+), `SoundNotificationPolicy`.
-- `:security` — `Ed25519`, `AndroidKeyStore` AES-256-GCM, handshake `X25519`, `ChaCha20-Poly1305` E2EE, anti-rejeu 128 paquets, rotation de clés `HKDF-SHA256`, `SafetyNumber` 60 chiffres.
+- `:security` — `Ed25519`, `AndroidKeyStore` AES-256-GCM, handshake `X25519`, `ChaCha20-Poly1305` E2EE, `ReplayWindow` 128 paquets, rotation `HKDF-SHA256`, `SafetyNumber` 60 chiffres.
 - `:bluetooth` — `BluetoothConnectionManager` (RFCOMM), `AndroidBluetoothHardwareInspector`, `BleAdvertisingTransport`, `BleGattTransport`, `ClassicRfcommTransport`, `BluetoothTransportManager`.
 - `:routing` — Routage Mesh multi-sauts sans boucle, préférence chemin direct, hystérésis + confirmation.
-- `:relay` — Relais volontaire opt-in, opaque au chiffrement E2EE, bouton d'arrêt immédiat.
+- `:relay` — Relais volontaire opt-in (`false` par défaut), opaque au chiffrement E2EE, arrêt d'urgence immédiat.
 - `:call` — `CallController`, pipeline vocal bidirectionnel chiffré, `DialMeshForegroundService` Android 14–16.
-- `:app` — Application Material 3 / One UI (7 écrans : Accueil, Réseau, Bluetooth, Appel, Relais, Diagnostic, Paramètres).
+- `:app` — Application Jetpack Compose AMOLED 3.0 (`6` sections principales + `Technologies Bluetooth`), `DiagnosticSelfTestRunner`, `MotionSystem`.
 
 ---
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
@@ -42,6 +43,7 @@ import com.dialmesh.bluetooth.TechnologyStatus
 @Composable
 fun BluetoothScreen(
     state: AppUiState,
+    onNavigateBack: () -> Unit,
     onRefreshHardware: () -> Unit,
     onRequestPermissions: () -> Unit,
 ) {
@@ -55,12 +57,24 @@ fun BluetoothScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "bt_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SecondaryActionButton(
+                        text = "Retour",
+                        onClick = onNavigateBack,
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    )
+                    SecondaryActionButton(
+                        text = "Actualiser",
+                        onClick = onRefreshHardware,
+                        icon = Icons.Rounded.Refresh,
+                    )
+                }
+                Column {
                     Text(
                         text = "Technologies Bluetooth",
                         style = MaterialTheme.typography.headlineMedium,
@@ -72,11 +86,6 @@ fun BluetoothScreen(
                         color = AmoledPalette.TextSecondary,
                     )
                 }
-                SecondaryActionButton(
-                    text = "Actualiser",
-                    onClick = onRefreshHardware,
-                    icon = Icons.Rounded.Refresh,
-                )
             }
         }
 

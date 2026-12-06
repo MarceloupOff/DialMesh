@@ -56,9 +56,12 @@ class StorageModuleTest {
 
         repo1.updateDisplayName("Galaxy-S25-Node")
         repo1.updateThemeMode(ThemeMode.DARK)
+        repo1.updateReduceAnimationsOverride(true)
+        repo1.updateAnimationIntensity(AnimationIntensity.SUBTLE)
         repo1.updateHapticFeedbackEnabled(false)
         repo1.updateSoundNotificationsEnabled(true)
         repo1.updateBleDiscoveryEnabled(false)
+        repo1.updateAutoReconnectEnabled(false)
         repo1.updateAudioQuality(AudioQualityProfile.LOW_BANDWIDTH_12K)
         repo1.updateRelayModeEnabled(true)
         repo1.updateMaxRelayConnections(4)
@@ -75,9 +78,12 @@ class StorageModuleTest {
 
         assertEquals("Galaxy-S25-Node", reloaded.displayName)
         assertEquals(ThemeMode.DARK, reloaded.themeMode)
+        assertTrue(reloaded.reduceAnimationsOverride)
+        assertEquals(AnimationIntensity.SUBTLE, reloaded.animationIntensity)
         assertFalse(reloaded.hapticFeedbackEnabled)
         assertTrue(reloaded.soundNotificationsEnabled)
         assertFalse(reloaded.bleDiscoveryEnabled)
+        assertFalse(reloaded.autoReconnectEnabled)
         assertEquals(AudioQualityProfile.LOW_BANDWIDTH_12K, reloaded.audioQuality)
         assertTrue(reloaded.relayModeEnabled)
         assertEquals(4, reloaded.maxRelayConnections)
@@ -151,5 +157,35 @@ class StorageModuleTest {
             blobStore.writeBlob("../escape", byteArrayOf(1, 2, 3))
         }
         assertTrue(invalidAttempt.isFailure)
+    }
+
+    @Test
+    fun filePeerLocalProfileStorePersistsAliasesFavoritesAndConnectionHistory() = runTest {
+        val dir = tempFolder.newFolder("peer_profiles")
+        val store1 = FilePeerLocalProfileStore(storageDir = dir)
+
+        store1.setCustomAlias("AA:BB:CC:DD:EE:01", "Redmi 13C Salon")
+        store1.setFavorite("AA:BB:CC:DD:EE:01", true)
+        store1.recordConnectionEvent(
+            peerKey = "AA:BB:CC:DD:EE:01",
+            peerName = "Redmi 13C Salon",
+            transportLabel = "RFCOMM",
+            eventType = ConnectionHistoryEventType.CONNECTED,
+            detail = "Session HELLO confirmée",
+            timestampMs = 1_750_000_000_000L,
+        )
+
+        val store2 = FilePeerLocalProfileStore(storageDir = dir)
+        val profile = store2.profiles.value["aa:bb:cc:dd:ee:01"]
+        assertNotNull(profile)
+        assertEquals("Redmi 13C Salon", profile!!.customAlias)
+        assertTrue(profile.isFavorite)
+        assertEquals(1_750_000_000_000L, profile.lastConnectedEpochMs)
+        assertEquals("RFCOMM", profile.lastTransportLabel)
+        assertEquals(1, store2.connectionHistory.value.size)
+        assertEquals(ConnectionHistoryEventType.CONNECTED, store2.connectionHistory.value.first().eventType)
+
+        store2.clearHistory()
+        assertTrue(store2.connectionHistory.value.isEmpty())
     }
 }

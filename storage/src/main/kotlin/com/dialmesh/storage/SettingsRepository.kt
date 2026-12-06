@@ -45,6 +45,12 @@ interface SettingsRepository {
     suspend fun updateThemeMode(themeMode: ThemeMode) =
         updateSettings { it.copy(themeMode = themeMode) }
 
+    suspend fun updateReduceAnimationsOverride(reduce: Boolean) =
+        updateSettings { it.copy(reduceAnimationsOverride = reduce) }
+
+    suspend fun updateAnimationIntensity(intensity: AnimationIntensity) =
+        updateSettings { it.copy(animationIntensity = intensity) }
+
     suspend fun updateHapticFeedbackEnabled(enabled: Boolean) =
         updateSettings { it.copy(hapticFeedbackEnabled = enabled) }
 
@@ -53,6 +59,9 @@ interface SettingsRepository {
 
     suspend fun updateBleDiscoveryEnabled(enabled: Boolean) =
         updateSettings { it.copy(bleDiscoveryEnabled = enabled) }
+
+    suspend fun updateAutoReconnectEnabled(enabled: Boolean) =
+        updateSettings { it.copy(autoReconnectEnabled = enabled) }
 
     suspend fun updateAudioQuality(profile: AudioQualityProfile) =
         updateSettings { it.copy(audioQuality = profile) }
@@ -144,9 +153,12 @@ class DataStoreSettingsRepository(
             val updated = transform(current).normalized()
             prefs[KEY_DISPLAY_NAME] = updated.displayName
             prefs[KEY_THEME_MODE] = updated.themeMode.name
+            prefs[KEY_REDUCE_ANIMATIONS] = updated.reduceAnimationsOverride
+            prefs[KEY_ANIMATION_INTENSITY] = updated.animationIntensity.name
             prefs[KEY_HAPTIC_FEEDBACK] = updated.hapticFeedbackEnabled
             prefs[KEY_SOUND_NOTIFICATIONS] = updated.soundNotificationsEnabled
             prefs[KEY_BLE_DISCOVERY] = updated.bleDiscoveryEnabled
+            prefs[KEY_AUTO_RECONNECT] = updated.autoReconnectEnabled
             prefs[KEY_AUDIO_QUALITY] = updated.audioQuality.name
             prefs[KEY_RELAY_MODE_ENABLED] = updated.relayModeEnabled
             prefs[KEY_MAX_RELAY_CONNECTIONS] = updated.maxRelayConnections
@@ -158,17 +170,20 @@ class DataStoreSettingsRepository(
         _settings.value = updatedResult
         logger.d(
             TAG,
-            "Settings updated: theme=${updatedResult.themeMode.name}, relay=${updatedResult.relayModeEnabled}, " +
-                "quality=${updatedResult.audioQuality.name}, ble=${updatedResult.bleDiscoveryEnabled}",
+            "Settings updated: motion=${updatedResult.animationIntensity.name}, autoReconnect=${updatedResult.autoReconnectEnabled}, " +
+                "relay=${updatedResult.relayModeEnabled}, quality=${updatedResult.audioQuality.name}",
         )
     }
 
     private fun Preferences.toDialMeshSettings(): DialMeshSettings = DialMeshSettings(
         displayName = this[KEY_DISPLAY_NAME] ?: DialMeshSettings.DEFAULT_DISPLAY_NAME,
         themeMode = ThemeMode.fromNameOrDefault(this[KEY_THEME_MODE]),
+        reduceAnimationsOverride = this[KEY_REDUCE_ANIMATIONS] ?: false,
+        animationIntensity = AnimationIntensity.fromNameOrDefault(this[KEY_ANIMATION_INTENSITY]),
         hapticFeedbackEnabled = this[KEY_HAPTIC_FEEDBACK] ?: true,
         soundNotificationsEnabled = this[KEY_SOUND_NOTIFICATIONS] ?: false,
         bleDiscoveryEnabled = this[KEY_BLE_DISCOVERY] ?: true,
+        autoReconnectEnabled = this[KEY_AUTO_RECONNECT] ?: true,
         audioQuality = AudioQualityProfile.fromNameOrDefault(this[KEY_AUDIO_QUALITY]),
         relayModeEnabled = this[KEY_RELAY_MODE_ENABLED] ?: false,
         maxRelayConnections = this[KEY_MAX_RELAY_CONNECTIONS] ?: 3,
@@ -183,9 +198,12 @@ class DataStoreSettingsRepository(
 
         private val KEY_DISPLAY_NAME = stringPreferencesKey("display_name")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_REDUCE_ANIMATIONS = booleanPreferencesKey("reduce_animations_override")
+        private val KEY_ANIMATION_INTENSITY = stringPreferencesKey("animation_intensity")
         private val KEY_HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback_enabled")
         private val KEY_SOUND_NOTIFICATIONS = booleanPreferencesKey("sound_notifications_enabled")
         private val KEY_BLE_DISCOVERY = booleanPreferencesKey("ble_discovery_enabled")
+        private val KEY_AUTO_RECONNECT = booleanPreferencesKey("auto_reconnect_enabled")
         private val KEY_AUDIO_QUALITY = stringPreferencesKey("audio_quality")
         private val KEY_RELAY_MODE_ENABLED = booleanPreferencesKey("relay_mode_enabled")
         private val KEY_MAX_RELAY_CONNECTIONS = intPreferencesKey("max_relay_connections")
