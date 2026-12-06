@@ -9,3 +9,13 @@
 .externalNativeBuild
 .cxx
 local.properties
+.kotlin/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+*.log
+*.hprof
