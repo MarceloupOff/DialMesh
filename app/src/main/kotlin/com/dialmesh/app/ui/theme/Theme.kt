@@ -1,144 +1,185 @@
 package com.dialmesh.app.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.dialmesh.storage.ThemeMode
 
 /**
- * 1995–2002 Industrial 56K Modem / CRT Hardware Console Palette.
+ * DialMesh 2.0 Modern Electric Blue / Cyan / Slate Material 3 & One UI-inspired palette.
  */
-object DialMeshColors {
-    val ObsidianBg = Color(0xFF0A0E0D)
-    val CharcoalPanel = Color(0xFF111917)
-    val RecessedWell = Color(0xFF0D1412)
-    val ElevatedBay = Color(0xFF172320)
-    val BezelBorder = Color(0xFF283D36)
-    val BezelHighlight = Color(0xFF39594E)
+object DialMeshPalette {
+    val ElectricBlue = Color(0xFF2563EB)
+    val ElectricBlueLight = Color(0xFF3B82F6)
+    val ElectricBlueGlow = Color(0xFF60A5FA)
+    val CyanAccent = Color(0xFF06B6D4)
+    val CyanBright = Color(0xFF22D3EE)
 
-    val PhosphorGreen = Color(0xFF33FF66)
-    val PhosphorGreenContainer = Color(0xFF12361D)
-    val CyberCyan = Color(0xFF00E5FF)
-    val CyberCyanContainer = Color(0xFF0B2F36)
-    val ModemAmber = Color(0xFFFFB000)
-    val ModemAmberContainer = Color(0xFF382805)
-    val CrimsonAlert = Color(0xFFFF3B30)
-    val CrimsonContainer = Color(0xFF3B1210)
+    val SuccessGreen = Color(0xFF10B981)
+    val WarningAmber = Color(0xFFF59E0B)
+    val DangerRed = Color(0xFFEF4444)
 
-    val TerminalWhite = Color(0xFFE8F4EF)
-    val MutedPhosphor = Color(0xFF8CA89C)
-    val DimLedOff = Color(0xFF22302B)
+    // Dark Surfaces (Slate / Deep Navy — premium OLED & One UI dark)
+    val DarkBg = Color(0xFF0A0F1C)
+    val DarkSurface = Color(0xFF111827)
+    val DarkSurfaceVariant = Color(0xFF1E293B)
+    val DarkOutline = Color(0xFF334155)
+    val DarkOnSurface = Color(0xFFF8FAFC)
+    val DarkOnSurfaceMuted = Color(0xFF94A3B8)
+
+    // Light Surfaces (Crisp White / Cool Slate — One UI light)
+    val LightBg = Color(0xFFF1F5F9)
+    val LightSurface = Color(0xFFFFFFFF)
+    val LightSurfaceVariant = Color(0xFFE2E8F0)
+    val LightOutline = Color(0xFFCBD5E1)
+    val LightOnSurface = Color(0xFF0F172A)
+    val LightOnSurfaceMuted = Color(0xFF475569)
 }
 
+val LocalHapticsEnabled = staticCompositionLocalOf { true }
+
 private val DialMeshDarkColorScheme = darkColorScheme(
-    primary = DialMeshColors.PhosphorGreen,
-    onPrimary = Color(0xFF031C08),
-    primaryContainer = DialMeshColors.PhosphorGreenContainer,
-    onPrimaryContainer = DialMeshColors.PhosphorGreen,
-    secondary = DialMeshColors.CyberCyan,
-    onSecondary = Color(0xFF001F24),
-    secondaryContainer = DialMeshColors.CyberCyanContainer,
-    onSecondaryContainer = DialMeshColors.CyberCyan,
-    tertiary = DialMeshColors.ModemAmber,
-    onTertiary = Color(0xFF241700),
-    tertiaryContainer = DialMeshColors.ModemAmberContainer,
-    onTertiaryContainer = DialMeshColors.ModemAmber,
-    error = DialMeshColors.CrimsonAlert,
-    onError = Color(0xFF290000),
-    errorContainer = DialMeshColors.CrimsonContainer,
-    onErrorContainer = Color(0xFFFFB4AB),
-    background = DialMeshColors.ObsidianBg,
-    onBackground = DialMeshColors.TerminalWhite,
-    surface = DialMeshColors.CharcoalPanel,
-    onSurface = DialMeshColors.TerminalWhite,
-    surfaceVariant = DialMeshColors.ElevatedBay,
-    onSurfaceVariant = DialMeshColors.MutedPhosphor,
-    outline = DialMeshColors.BezelBorder,
-    outlineVariant = DialMeshColors.DimLedOff,
+    primary = DialMeshPalette.ElectricBlueLight,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF1E3A8A),
+    onPrimaryContainer = Color(0xFFDBEAFE),
+    secondary = DialMeshPalette.CyanBright,
+    onSecondary = Color(0xFF082F49),
+    secondaryContainer = Color(0xFF164E63),
+    onSecondaryContainer = Color(0xFFCFFAFE),
+    tertiary = DialMeshPalette.SuccessGreen,
+    onTertiary = Color.White,
+    background = DialMeshPalette.DarkBg,
+    onBackground = DialMeshPalette.DarkOnSurface,
+    surface = DialMeshPalette.DarkSurface,
+    onSurface = DialMeshPalette.DarkOnSurface,
+    surfaceVariant = DialMeshPalette.DarkSurfaceVariant,
+    onSurfaceVariant = DialMeshPalette.DarkOnSurfaceMuted,
+    outline = DialMeshPalette.DarkOutline,
+    outlineVariant = Color(0xFF1E293B),
+    error = DialMeshPalette.DangerRed,
+    onError = Color.White,
+    errorContainer = Color(0xFF450A0A),
+    onErrorContainer = Color(0xFFFECACA),
 )
 
-val DialMeshTypography = Typography(
+private val DialMeshLightColorScheme = lightColorScheme(
+    primary = DialMeshPalette.ElectricBlue,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDBEAFE),
+    onPrimaryContainer = Color(0xFF1E3A8A),
+    secondary = DialMeshPalette.CyanAccent,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFCFFAFE),
+    onSecondaryContainer = Color(0xFF155E75),
+    tertiary = DialMeshPalette.SuccessGreen,
+    onTertiary = Color.White,
+    background = DialMeshPalette.LightBg,
+    onBackground = DialMeshPalette.LightOnSurface,
+    surface = DialMeshPalette.LightSurface,
+    onSurface = DialMeshPalette.LightOnSurface,
+    surfaceVariant = DialMeshPalette.LightSurfaceVariant,
+    onSurfaceVariant = DialMeshPalette.LightOnSurfaceMuted,
+    outline = DialMeshPalette.LightOutline,
+    outlineVariant = Color(0xFFE2E8F0),
+    error = DialMeshPalette.DangerRed,
+    onError = Color.White,
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF991B1B),
+)
+
+private val DialMeshModernTypography = Typography(
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.8.sp,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.3).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.6.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.5.sp,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
     ),
     titleSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.6.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
-        lineHeight = 21.sp,
+        lineHeight = 22.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 19.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
     ),
     bodySmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Bold,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.7.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.5.sp,
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontWeight = FontWeight.Medium,
-        fontSize = 10.sp,
-        lineHeight = 13.sp,
-        letterSpacing = 0.5.sp,
     ),
 )
 
 @Composable
 fun DialMeshTheme(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    hapticsEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = DialMeshDarkColorScheme,
-        typography = DialMeshTypography,
-        content = content,
-    )
+    val useDark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+    }
+    val colors = if (useDark) DialMeshDarkColorScheme else DialMeshLightColorScheme
+
+    CompositionLocalProvider(LocalHapticsEnabled provides hapticsEnabled) {
+        MaterialTheme(
+            colorScheme = colors,
+            typography = DialMeshModernTypography,
+            content = content,
+        )
+    }
 }

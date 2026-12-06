@@ -8,7 +8,6 @@ import com.dialmesh.audio.AudioPlaybackEngine
 import com.dialmesh.audio.AudioRouteType
 import com.dialmesh.audio.AudioSessionManager
 import com.dialmesh.audio.CaptureHardwareEffectsStatus
-import com.dialmesh.audio.ModemSoundPlayer
 import com.dialmesh.audio.PcmCaptureSession
 import com.dialmesh.audio.PcmCaptureSessionFactory
 import com.dialmesh.audio.PcmPlaybackSession
@@ -440,7 +439,6 @@ class CallModuleTest {
         val audioCapture: AudioCaptureEngine,
         val audioPlayback: AudioPlaybackEngine,
         val audioSession: AudioSessionManager,
-        val modemPlayer: ModemSoundPlayer,
         val callController: CallController,
         val captureSessionsOpened: AtomicInteger,
         val nonSilentPlayoutFrames: AtomicLong,
@@ -455,7 +453,6 @@ class CallModuleTest {
             runCatching { btManager.close() }
             runCatching { audioCapture.close() }
             runCatching { audioPlayback.close() }
-            runCatching { modemPlayer.close() }
             runCatching { securityManager.close() }
         }
 
@@ -616,7 +613,6 @@ class CallModuleTest {
                 val captureEngine = AudioCaptureEngine(captureFactory, logger)
                 val playbackEngine = AudioPlaybackEngine(voicePlaybackFactory, logger)
                 val sessionMgr = AudioSessionManager(fakeAudioPlatform, allowBluetoothAudioRouting = false, logger = logger)
-                val modemPlayer = ModemSoundPlayer(playbackSessionFactory = modemPlaybackFactory, logger = logger)
 
                 val controller = CallController(
                     connectionManager = btMgr,
@@ -627,7 +623,6 @@ class CallModuleTest {
                     audioCaptureEngine = captureEngine,
                     audioPlaybackEngine = playbackEngine,
                     audioSessionManager = sessionMgr,
-                    modemSoundPlayer = modemPlayer,
                     codecFactory = { cfg -> VoiceCodecFactory.createForTesting(cfg) },
                     recordAudioPermissionChecker = { true },
                     config = callConfig,
@@ -647,7 +642,6 @@ class CallModuleTest {
                     audioCapture = captureEngine,
                     audioPlayback = playbackEngine,
                     audioSession = sessionMgr,
-                    modemPlayer = modemPlayer,
                     callController = controller,
                     captureSessionsOpened = captureOpenedCount,
                     nonSilentPlayoutFrames = nonSilentPlayout,

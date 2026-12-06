@@ -9,7 +9,6 @@ import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStoreFile
@@ -43,11 +42,17 @@ interface SettingsRepository {
     suspend fun updateDisplayName(displayName: String) =
         updateSettings { it.copy(displayName = displayName) }
 
-    suspend fun updateModemSoundEnabled(enabled: Boolean) =
-        updateSettings { it.copy(modemSoundEnabled = enabled) }
+    suspend fun updateThemeMode(themeMode: ThemeMode) =
+        updateSettings { it.copy(themeMode = themeMode) }
 
-    suspend fun updateModemVolume(volume: Float) =
-        updateSettings { it.copy(modemVolume = volume) }
+    suspend fun updateHapticFeedbackEnabled(enabled: Boolean) =
+        updateSettings { it.copy(hapticFeedbackEnabled = enabled) }
+
+    suspend fun updateSoundNotificationsEnabled(enabled: Boolean) =
+        updateSettings { it.copy(soundNotificationsEnabled = enabled) }
+
+    suspend fun updateBleDiscoveryEnabled(enabled: Boolean) =
+        updateSettings { it.copy(bleDiscoveryEnabled = enabled) }
 
     suspend fun updateAudioQuality(profile: AudioQualityProfile) =
         updateSettings { it.copy(audioQuality = profile) }
@@ -138,8 +143,10 @@ class DataStoreSettingsRepository(
             val current = prefs.toDialMeshSettings()
             val updated = transform(current).normalized()
             prefs[KEY_DISPLAY_NAME] = updated.displayName
-            prefs[KEY_MODEM_SOUND_ENABLED] = updated.modemSoundEnabled
-            prefs[KEY_MODEM_VOLUME] = updated.modemVolume
+            prefs[KEY_THEME_MODE] = updated.themeMode.name
+            prefs[KEY_HAPTIC_FEEDBACK] = updated.hapticFeedbackEnabled
+            prefs[KEY_SOUND_NOTIFICATIONS] = updated.soundNotificationsEnabled
+            prefs[KEY_BLE_DISCOVERY] = updated.bleDiscoveryEnabled
             prefs[KEY_AUDIO_QUALITY] = updated.audioQuality.name
             prefs[KEY_RELAY_MODE_ENABLED] = updated.relayModeEnabled
             prefs[KEY_MAX_RELAY_CONNECTIONS] = updated.maxRelayConnections
@@ -151,15 +158,17 @@ class DataStoreSettingsRepository(
         _settings.value = updatedResult
         logger.d(
             TAG,
-            "Settings updated: relay=${updatedResult.relayModeEnabled}, " +
-                "quality=${updatedResult.audioQuality.name}, policy=${updatedResult.privacyPolicy.name}",
+            "Settings updated: theme=${updatedResult.themeMode.name}, relay=${updatedResult.relayModeEnabled}, " +
+                "quality=${updatedResult.audioQuality.name}, ble=${updatedResult.bleDiscoveryEnabled}",
         )
     }
 
     private fun Preferences.toDialMeshSettings(): DialMeshSettings = DialMeshSettings(
         displayName = this[KEY_DISPLAY_NAME] ?: DialMeshSettings.DEFAULT_DISPLAY_NAME,
-        modemSoundEnabled = this[KEY_MODEM_SOUND_ENABLED] ?: true,
-        modemVolume = this[KEY_MODEM_VOLUME] ?: 0.75f,
+        themeMode = ThemeMode.fromNameOrDefault(this[KEY_THEME_MODE]),
+        hapticFeedbackEnabled = this[KEY_HAPTIC_FEEDBACK] ?: true,
+        soundNotificationsEnabled = this[KEY_SOUND_NOTIFICATIONS] ?: false,
+        bleDiscoveryEnabled = this[KEY_BLE_DISCOVERY] ?: true,
         audioQuality = AudioQualityProfile.fromNameOrDefault(this[KEY_AUDIO_QUALITY]),
         relayModeEnabled = this[KEY_RELAY_MODE_ENABLED] ?: false,
         maxRelayConnections = this[KEY_MAX_RELAY_CONNECTIONS] ?: 3,
@@ -173,8 +182,10 @@ class DataStoreSettingsRepository(
         const val DEFAULT_STORE_NAME = "dialmesh_settings"
 
         private val KEY_DISPLAY_NAME = stringPreferencesKey("display_name")
-        private val KEY_MODEM_SOUND_ENABLED = booleanPreferencesKey("modem_sound_enabled")
-        private val KEY_MODEM_VOLUME = floatPreferencesKey("modem_volume")
+        private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
+        private val KEY_HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback_enabled")
+        private val KEY_SOUND_NOTIFICATIONS = booleanPreferencesKey("sound_notifications_enabled")
+        private val KEY_BLE_DISCOVERY = booleanPreferencesKey("ble_discovery_enabled")
         private val KEY_AUDIO_QUALITY = stringPreferencesKey("audio_quality")
         private val KEY_RELAY_MODE_ENABLED = booleanPreferencesKey("relay_mode_enabled")
         private val KEY_MAX_RELAY_CONNECTIONS = intPreferencesKey("max_relay_connections")

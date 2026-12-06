@@ -4,40 +4,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer 56K modem bezel -->
+    <!-- Modern electric-blue & cyan interconnected mesh emblem -->
     <path
-        android:fillColor="#111917"
-        android:strokeColor="#33FF66"
-        android:strokeWidth="2.4"
-        android:pathData="M26,34L82,34L82,74L26,74Z" />
-    <!-- Carrier waveform trace -->
-    <path
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="2.8"
+        android:strokeColor="#22D3EE"
+        android:strokeWidth="4.5"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M32,54L40,54L45,42L51,66L57,40L63,64L68,54L76,54" />
-    <!-- Mesh relay nodes (A -> B -> C) -->
+        android:pathData="M34,38 L74,38 L54,74 Z" />
     <path
-        android:fillColor="#33FF66"
-        android:pathData="M34,42m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+        android:strokeColor="#3B82F6"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M54,28 L54,74" />
     <path
-        android:fillColor="#FFB000"
-        android:pathData="M54,30m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
+        android:fillColor="#3B82F6"
+        android:pathData="M34,30 A8,8 0 1,0 34,46 A8,8 0 1,0 34,30 Z" />
     <path
-        android:fillColor="#33FF66"
-        android:pathData="M74,42m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
-    <!-- Bottom status LEDs -->
+        android:fillColor="#22D3EE"
+        android:pathData="M74,30 A8,8 0 1,0 74,46 A8,8 0 1,0 74,30 Z" />
     <path
-        android:fillColor="#33FF66"
-        android:pathData="M34,68h8v3h-8z" />
-    <path
-        android:fillColor="#00E5FF"
-        android:pathData="M46,68h8v3h-8z" />
-    <path
-        android:fillColor="#FFB000"
-        android:pathData="M58,68h8v3h-8z" />
-    <path
-        android:fillColor="#FF3B30"
-        android:pathData="M70,68h6v3h-6z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,66 A8,8 0 1,0 54,82 A8,8 0 1,0 54,66 Z" />
 </vector>

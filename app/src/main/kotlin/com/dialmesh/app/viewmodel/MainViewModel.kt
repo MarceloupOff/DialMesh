@@ -12,17 +12,22 @@ import com.dialmesh.app.model.PeerConnectivityBadge
 import com.dialmesh.app.model.PeerListItemUi
 import com.dialmesh.app.model.RuntimePermissionsUiState
 import com.dialmesh.app.model.SafetyVerificationDialogState
-import com.dialmesh.audio.ModemPhase
+import com.dialmesh.audio.AudioRouteType
+import com.dialmesh.bluetooth.BluetoothDeviceMode
 import com.dialmesh.bluetooth.BluetoothManagerState
+import com.dialmesh.bluetooth.BluetoothTechnology
+import com.dialmesh.bluetooth.BluetoothTransportManagerState
 import com.dialmesh.bluetooth.PeerLinkState
 import com.dialmesh.call.CallPhase
 import com.dialmesh.call.CallUiState
+import com.dialmesh.diagnostics.LogSanitizer
 import com.dialmesh.protocol.NodeId
 import com.dialmesh.routing.RoutingTableSnapshot
 import com.dialmesh.security.PeerTrustVerifier
 import com.dialmesh.security.SafetyNumber
 import com.dialmesh.storage.AudioQualityProfile
 import com.dialmesh.storage.PrivacyAuthPolicy
+import com.dialmesh.storage.ThemeMode
 import com.dialmesh.storage.TrustedPeerRecord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -43,11 +48,9 @@ class MainViewModel(
         val permissions: RuntimePermissionsUiState = RuntimePermissionsUiState(),
         val safetyDialog: SafetyVerificationDialogState? = null,
         val bannerMessage: String? = null,
-        val previewPlaying: Boolean = false,
     )
 
     private val navSlice = MutableStateFlow(LocalNavSlice())
-    private var previewJob: Job? = null
     private var bannerClearJob: Job? = null
 
     private val localIdentity = container.securityManager.localIdentity
@@ -60,11 +63,12 @@ class MainViewModel(
 
     private val networkBundleFlow = combine(
         container.connectionManager.state,
+        container.transportManager.state,
         container.meshRouter.routingTable,
         container.relayEngine.state,
         container.trustedPeerStore.peers,
-    ) { btState, routingSnap, relaySnap, trustedMap ->
-        NetworkBundle(btState, routingSnap, relaySnap, trustedMap)
+    ) { btState, tmState, routingSnap, relaySnap, trustedMap ->
+        NetworkBundle(btState, tmState, routingSnap, relaySnap, trustedMap)
     }
 
     private val systemBundleFlow = combine(
@@ -83,6 +87,7 @@ class MainViewModel(
     ) { local, net, sys ->
         val peerItems = mergePeers(
             btState = net.btState,
+            tmState = net.tmState,
             routing = net.routing,
             trustedMap = net.trustedPeers,
         )
@@ -98,7 +103,9 @@ class MainViewModel(
             isBluetoothSupported = container.transport.isSupported,
             isRfcommServerListening = net.btState.isListeningServer,
             isDiscoveringBluetooth = net.btState.isDiscovering,
+            isBleScanning = container.transportManager.bleAdvertisingTransport.isScanning.value,
             permissions = local.permissions,
+            transportManagerState = net.tmState,
             peers = peerItems,
             selectedDialTargetKey = local.selectedDialKey ?: peerItems.firstOrNull()?.key,
             callUi = mappedCall,
@@ -109,7 +116,6 @@ class MainViewModel(
             trustedPeers = net.trustedPeers.values.sortedByDescending { it.lastSeenEpochMs },
             safetyDialog = local.safetyDialog,
             transientBannerMessage = local.bannerMessage,
-            isModemPreviewPlaying = local.previewPlaying,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -120,13 +126,21 @@ class MainViewModel(
             localShortNodeId = localShortId,
             localIdentityFingerprint = localSelfFingerprint,
             isBluetoothSupported = container.transport.isSupported,
+            transportManagerState = container.transportManager.state.value,
             settings = container.settingsRepository.settings.value,
         ),
     )
 
     fun navigateTo(screen: DialMeshScreen) {
-        if (screen == DialMeshScreen.DIAGNOSTICS) {
-            container.diagnostics.refreshUptime()
+        when (screen) {
+            DialMeshScreen.DIAGNOSTICS -> {
+                container.diagnostics.refreshUptime()
+                container.transportManager.refreshHardwareAndSnapshot()
+            }
+            DialMeshScreen.BLUETOOTH -> {
+                container.transportManager.refreshHardwareAndSnapshot()
+            }
+            else -> Unit
         }
         navSlice.value = navSlice.value.copy(currentScreen = screen)
     }
@@ -134,8 +148,15 @@ class MainViewModel(
     fun updateRuntimePermissions(snapshot: RuntimePermissionsUiState) {
         navSlice.value = navSlice.value.copy(permissions = snapshot)
         if (snapshot.bluetoothConnectGranted) {
-            container.ensureRfcommServerAndBondedRefresh()
+            container.ensureBluetoothServicesStarted()
+        } else {
+            container.transportManager.refreshHardwareAndSnapshot()
         }
+    }
+
+    fun refreshBluetoothHardware() {
+        container.transportManager.refreshHardwareAndSnapshot()
+        postBanner("Capacités matérielles Bluetooth actualisées.")
     }
 
     fun selectDialTarget(peerKey: String) {
@@ -143,27 +164,47 @@ class MainViewModel(
     }
 
     fun startBluetoothDiscovery() {
-        container.ensureRfcommServerAndBondedRefresh()
-        val ok = container.connectionManager.startBoundedDiscovery()
+        container.ensureBluetoothServicesStarted()
+        val ok = if (container.settingsRepository.settings.value.bleDiscoveryEnabled) {
+            container.transportManager.startSmartDiscovery()
+        } else {
+            container.connectionManager.startBoundedDiscovery()
+        }
         if (!ok) {
-            postBanner("Impossible de lancer le scan Bluetooth (vérifiez la radio et les permissions).")
+            postBanner("Impossible de lancer le scan Bluetooth (vérifiez la radio et les autorisations).")
+        } else {
+            postBanner("Scan Bluetooth Classic + BLE lancé…")
         }
     }
 
     fun stopBluetoothDiscovery() {
-        container.connectionManager.stopDiscovery()
+        container.transportManager.stopAllDiscovery()
     }
 
     fun refreshBondedDevices() {
         container.connectionManager.refreshBondedDevices()
+        container.transportManager.refreshHardwareAndSnapshot()
         postBanner("Liste des appareils Bluetooth appairés actualisée.")
     }
 
     fun connectRfcommToPeer(peer: PeerListItemUi) {
         val address = peer.bluetoothAddress ?: run {
-            postBanner("Adresse Bluetooth inconnue pour ce noeud.")
+            postBanner("Adresse Bluetooth inconnue pour ce nœud.")
             return
         }
+        val decision = container.transportManager.selectTransportForPeer(address, requireVoice = true)
+        if (!decision.isVoiceReady && decision.selectedSignalingTransport == BluetoothTechnology.GATT_CLIENT) {
+            val gattOk = container.transportManager.bleGattTransport.connectClient(address)
+            postBanner(
+                if (gattOk) {
+                    "Session BLE GATT établie (signalisation uniquement — RFCOMM requis pour la voix)."
+                } else {
+                    decision.reason
+                },
+            )
+            return
+        }
+
         viewModelScope.launch {
             postBanner("Connexion RFCOMM vers ${peer.displayName}…")
             val result = container.connectionManager.connectToAddress(address)
@@ -179,20 +220,23 @@ class MainViewModel(
     }
 
     fun disconnectRfcommFromPeer(peer: PeerListItemUi) {
-        val hex = peer.nodeIdHex ?: return
-        runCatching { NodeId.fromHex(hex) }.onSuccess { id ->
-            container.connectionManager.disconnectPeer(id, "Déconnecté par l'utilisateur")
-            postBanner("Liaison RFCOMM fermée avec ${peer.displayName}.")
+        val hex = peer.nodeIdHex
+        if (hex != null) {
+            runCatching { NodeId.fromHex(hex) }.onSuccess { id ->
+                container.connectionManager.disconnectPeer(id, "Déconnecté par l'utilisateur")
+            }
         }
+        peer.bluetoothAddress?.let { addr ->
+            container.transportManager.bleGattTransport.disconnectClient(addr)
+        }
+        postBanner("Connexion fermée avec ${peer.displayName}.")
     }
 
-    /**
-     * Places an outgoing E2EE voice call. If the peer was discovered/paired via Bluetooth Classic
-     * and has not yet completed an RFCOMM `HELLO` exchange (`nodeIdHex == null`), establishes the
-     * RFCOMM `HELLO` link first to learn the peer's verified `NodeId`, then initiates E2EE dialing!
-     */
     fun startCallToPeer(peer: PeerListItemUi) {
-        stopModemPreview()
+        if (!peer.isVoiceCapable) {
+            postBanner("Appel vocal impossible : ${peer.displayName} est BLE uniquement (RFCOMM requis).")
+            return
+        }
         navigateTo(DialMeshScreen.CALL)
 
         val knownHex = peer.nodeIdHex
@@ -205,7 +249,7 @@ class MainViewModel(
                     peerDisplayNameHint = peer.displayName,
                 )
                 if (!started) {
-                    postBanner("Impossible de démarrer l'appel (session déjà active ou permission micro manquante).")
+                    postBanner("Impossible de démarrer l'appel (session active ou permission micro manquante).")
                 }
                 return
             }
@@ -239,7 +283,6 @@ class MainViewModel(
     }
 
     fun acceptIncomingCall() {
-        stopModemPreview()
         val ok = container.callController.acceptIncomingCall()
         if (ok) {
             navigateTo(DialMeshScreen.CALL)
@@ -266,6 +309,11 @@ class MainViewModel(
         container.callController.setSpeakerphoneEnabled(!current)
     }
 
+    fun selectAudioRoute(route: AudioRouteType) {
+        container.callController.selectAudioRoute(route)
+        postBanner("Sortie audio : ${route.frenchLabel}")
+    }
+
     fun openSafetyVerificationForCurrentCall() {
         val callSnap = container.callController.uiState.value
         val safety = callSnap.safetyNumber ?: return
@@ -277,7 +325,7 @@ class MainViewModel(
                 shortFingerprint = safety.shortHexFingerprint,
                 numericCode60 = safety.numericCode,
                 isCurrentlyVerified = callSnap.isPeerVerifiedByUser,
-            )
+            ),
         )
     }
 
@@ -296,7 +344,7 @@ class MainViewModel(
                 shortFingerprint = safety.shortHexFingerprint,
                 numericCode60 = safety.numericCode,
                 isCurrentlyVerified = record.verifiedByUser,
-            )
+            ),
         )
     }
 
@@ -333,20 +381,26 @@ class MainViewModel(
                 }
             }
             postBanner(
-                if (verified) "Empreinte E2EE marquée comme vérifiée." else "Statut vérifié retiré."
+                if (verified) "Empreinte E2EE marquée comme vérifiée." else "Statut vérifié retiré.",
             )
+        }
+    }
+
+    fun removeTrustedPeer(nodeIdHex: String) {
+        viewModelScope.launch {
+            container.trustedPeerStore.removePeer(nodeIdHex)
+            postBanner("Pair retiré de la liste locale.")
         }
     }
 
     fun setRelayModeEnabled(enabled: Boolean) {
         viewModelScope.launch {
+            container.settingsRepository.updateRelayModeEnabled(enabled)
             if (enabled) {
-                container.ensureRfcommServerAndBondedRefresh()
-                container.settingsRepository.updateRelayModeEnabled(true)
-                postBanner("Mode Relais Bluetooth activé (flux chiffrés opaques uniquement).")
+                container.ensureBluetoothServicesStarted()
+                postBanner("Mode relais activé avec votre consentement explicite (E2EE opaque).")
             } else {
-                container.relayEngine.stopRelayImmediately()
-                postBanner("Mode Relais Bluetooth désactivé.")
+                postBanner("Mode relais désactivé.")
             }
         }
     }
@@ -354,84 +408,51 @@ class MainViewModel(
     fun stopRelayImmediately() {
         viewModelScope.launch {
             container.relayEngine.stopRelayImmediately()
-            postBanner("Arrêt d'urgence exécuté : le Mode Relais est coupé.")
+            postBanner("Relais arrêté immédiatement — voisins notifiés.")
         }
     }
 
-    fun buildDiagnosticReport(): String = container.diagnostics.exportDiagnosticReport()
-
-    fun clearDiagnosticLogs() {
-        container.logger.clear()
-        postBanner("Journal technique effacé.")
-    }
-
-    fun updateDisplayName(newName: String) {
+    fun updateDisplayName(name: String) {
         viewModelScope.launch {
-            container.settingsRepository.updateDisplayName(newName)
-            postBanner("Nom du noeud mis à jour.")
+            container.settingsRepository.updateDisplayName(name)
+            postBanner("Nom du nœud mis à jour.")
         }
     }
 
-    fun updateModemSoundEnabled(enabled: Boolean) {
-        if (!enabled) stopModemPreview()
+    fun updateThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
-            container.settingsRepository.updateModemSoundEnabled(enabled)
+            container.settingsRepository.updateThemeMode(mode)
         }
     }
 
-    fun updateModemVolume(volume: Float) {
-        container.previewModemPlayer.setVolume(volume)
+    fun updateHapticFeedbackEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            container.settingsRepository.updateModemVolume(volume)
+            container.settingsRepository.updateHapticFeedbackEnabled(enabled)
         }
     }
 
-    /**
-     * Plays a clearly labeled local-only 56K synthesizer preview sequence in Settings
-     * (`OFF_HOOK_DIAL_TONE` -> `HANDSHAKE_ANSAM` -> `TRAINING_SCRAMBLER`) without faking `SYNC_CONFIRM`.
-     */
-    fun startModemPreview() {
-        if (container.callController.uiState.value.isCallInProgress) {
-            postBanner("Aperçu sonore indisponible pendant un appel actif.")
-            return
-        }
-        stopModemPreview()
-        previewJob = viewModelScope.launch {
-            navSlice.value = navSlice.value.copy(previewPlaying = true)
-            try {
-                val seed = localIdentity.nodeIdHex.hashCode()
-                val phases = listOf(
-                    ModemPhase.OFF_HOOK_DIAL_TONE,
-                    ModemPhase.HANDSHAKE_ANSAM,
-                    ModemPhase.TRAINING_SCRAMBLER,
-                )
-                for (phase in phases) {
-                    container.previewModemPlayer.playPhase(phase, peerSeed = seed)
-                    delay(phase.nominalDurationMs.toLong() + 80L)
-                }
-            } finally {
-                container.previewModemPlayer.cancelCurrentPlayback()
-                navSlice.value = navSlice.value.copy(previewPlaying = false)
-            }
+    fun updateSoundNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsRepository.updateSoundNotificationsEnabled(enabled)
         }
     }
 
-    fun stopModemPreview() {
-        previewJob?.cancel()
-        previewJob = null
-        container.previewModemPlayer.cancelCurrentPlayback()
-        navSlice.value = navSlice.value.copy(previewPlaying = false)
+    fun updateBleDiscoveryEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsRepository.updateBleDiscoveryEnabled(enabled)
+        }
     }
 
     fun updateAudioQuality(profile: AudioQualityProfile) {
         viewModelScope.launch {
             container.settingsRepository.updateAudioQuality(profile)
+            postBanner("Qualité Opus : ${profile.targetBitrateBps / 1000} kbps.")
         }
     }
 
-    fun updateMaxRelayConnections(maxConnections: Int) {
+    fun updateMaxRelayConnections(max: Int) {
         viewModelScope.launch {
-            container.settingsRepository.updateMaxRelayConnections(maxConnections)
+            container.settingsRepository.updateMaxRelayConnections(max)
         }
     }
 
@@ -441,36 +462,61 @@ class MainViewModel(
         }
     }
 
-    fun removeTrustedPeer(nodeIdHex: String) {
-        viewModelScope.launch {
-            container.trustedPeerStore.removePeer(nodeIdHex)
-            postBanner("Pair supprimé du trousseau local.")
-        }
-    }
-
-    fun updatePersistentNotifications(enabled: Boolean) {
+    fun updatePersistentNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             container.settingsRepository.updatePersistentNotificationsEnabled(enabled)
         }
     }
 
-    fun updateVerboseDiagnostics(enabled: Boolean) {
+    fun updateVerboseDiagnosticsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             container.settingsRepository.updateVerboseDiagnosticsEnabled(enabled)
         }
     }
 
     fun resetSettingsToDefaults() {
-        stopModemPreview()
         viewModelScope.launch {
             container.settingsRepository.resetToDefaults()
-            postBanner("Paramètres réinitialisés aux valeurs par défaut.")
+            postBanner("Paramètres réinitialisés (Mode relais OFF, Silencieux par défaut).")
         }
     }
 
+    fun clearDiagnosticLogs() {
+        container.logger.clear()
+        postBanner("Journal technique effacé.")
+    }
+
+    fun buildSanitizedDiagnosticReport(): String {
+        container.diagnostics.refreshUptime()
+        val tm = container.transportManager.refreshHardwareAndSnapshot()
+        val hw = tm.hardwareProfile
+        val baseReport = container.diagnostics.exportDiagnosticReport()
+        val raw = buildString {
+            appendLine("=== DIALMESH 2.0 DIAGNOSTIC REPORT ===")
+            appendLine("Device: ${hw.deviceManufacturer} ${hw.deviceModel} | Android ${hw.androidVersionRelease} (API ${hw.androidSdkInt})")
+            appendLine("Node Short ID: $localShortId | Fingerprint: $localSelfFingerprint")
+            appendLine("Bluetooth Technologies:")
+            BluetoothTechnology.entries.forEach { tech ->
+                val detail = hw.technologies[tech]
+                appendLine("  - ${tech.displayName}: ${detail?.status?.frenchLabel ?: "Inconnu"} (${detail?.detail ?: ""})")
+            }
+            appendLine("Active Voice Links (RFCOMM): ${tm.activeVoiceLinkCount} | Signaling-Only (BLE GATT): ${tm.activeSignalingOnlyLinkCount}")
+            if (tm.selectionHistory.isNotEmpty()) {
+                appendLine("Recent Transport Decisions:")
+                tm.selectionHistory.take(8).forEach { dec ->
+                    appendLine("  - [${dec.peerName ?: dec.peerAddress}] mode=${dec.peerMode.frenchLabel} voice=${dec.selectedVoiceTransport?.shortLabel ?: "NONE"} sig=${dec.selectedSignalingTransport?.shortLabel ?: "NONE"} (${dec.reason})")
+                }
+            }
+            appendLine()
+            append(baseReport)
+        }
+        return raw.lineSequence()
+            .joinToString("\n") { line -> LogSanitizer.sanitizeMessage(line) }
+    }
+
     fun postBanner(message: String) {
-        bannerClearJob?.cancel()
         navSlice.value = navSlice.value.copy(bannerMessage = message)
+        bannerClearJob?.cancel()
         bannerClearJob = viewModelScope.launch {
             delay(4_000L)
             if (navSlice.value.bannerMessage == message) {
@@ -481,131 +527,142 @@ class MainViewModel(
 
     private fun mergePeers(
         btState: BluetoothManagerState,
+        tmState: BluetoothTransportManagerState,
         routing: RoutingTableSnapshot,
         trustedMap: Map<String, TrustedPeerRecord>,
     ): List<PeerListItemUi> {
-        val itemsByKey = LinkedHashMap<String, PeerListItemUi>()
-        val claimedAddresses = HashSet<String>()
+        val result = linkedMapOf<String, PeerListItemUi>()
+        val knownAddresses = HashSet<String>()
 
         // 1. Direct confirmed RFCOMM neighbors
-        for ((nodeId, conn) in btState.connectedPeers) {
-            val hex = nodeId.toHex()
+        btState.connectedPeers.values.forEach { peer ->
+            val hex = peer.nodeId.toHex()
             val trusted = trustedMap[hex.lowercase()]
-            val route = routing.activeRoutes[nodeId]
-            claimedAddresses.add(conn.bluetoothAddress.uppercase())
-
-            itemsByKey["node:$hex"] = PeerListItemUi(
+            val route = routing.activeRoutes[peer.nodeId]
+            val caps = tmState.peerCapabilities[peer.bluetoothAddress]
+            knownAddresses += peer.bluetoothAddress.uppercase()
+            result["node:$hex"] = PeerListItemUi(
                 key = "node:$hex",
-                displayName = conn.displayName.ifBlank { trusted?.displayName ?: "Noeud ${nodeId.shortId()}" },
+                displayName = peer.displayName.ifBlank { trusted?.displayName ?: "Nœud ${peer.nodeId.shortId()}" },
                 nodeIdHex = hex,
-                shortNodeId = nodeId.shortId(),
-                bluetoothAddress = conn.bluetoothAddress,
+                shortNodeId = peer.nodeId.shortId(),
+                bluetoothAddress = peer.bluetoothAddress,
                 connectivity = PeerConnectivityBadge.DIRECT_CONNECTED,
-                isRelayCapable = conn.relayAvailable,
+                deviceMode = caps?.deviceMode ?: BluetoothDeviceMode.CLASSIC_ONLY,
+                isVoiceCapable = true,
+                isRelayCapable = peer.relayAvailable,
                 hopCount = 1,
-                rttMs = conn.rttMs,
-                packetLossPercent = conn.packetLossRatio * 100.0,
+                rttMs = peer.rttMs,
+                packetLossPercent = peer.packetLossRatio * 100.0,
                 routeScore = route?.score,
-                routeSummary = "Liaison directe RFCOMM (${conn.bluetoothAddress})",
-                rssiDbm = btState.discoveredDevices[conn.bluetoothAddress]?.rssiDbm,
+                routeSummary = "Direct RFCOMM (1 saut)",
+                rssiDbm = caps?.rssiDbm,
                 safetyFingerprint = trusted?.safetyFingerprint,
                 isVerifiedE2ee = trusted?.verifiedByUser == true,
+                transportSelectionReason = "RFCOMM connecté",
             )
         }
 
-        // 2. Multi-hop mesh destinations learned via MeshRouter (not currently 1-hop direct)
-        for ((destId, route) in routing.activeRoutes) {
+        // 2. Multi-hop Mesh destinations reachable through a relay
+        routing.activeRoutes.forEach { (destId, candidate) ->
             val hex = destId.toHex()
-            if (itemsByKey.containsKey("node:$hex") || destId == container.securityManager.localNodeId) {
-                continue
-            }
-            val trusted = trustedMap[hex.lowercase()]
-            trusted?.bluetoothAddress?.let { claimedAddresses.add(it.uppercase()) }
-            val pathLabels = (listOf("VOUS") + route.path.map { it.shortId() }).joinToString(" -> ")
-
-            itemsByKey["node:$hex"] = PeerListItemUi(
-                key = "node:$hex",
-                displayName = trusted?.displayName?.ifBlank { null } ?: "Noeud ${destId.shortId()}",
-                nodeIdHex = hex,
-                shortNodeId = destId.shortId(),
-                bluetoothAddress = trusted?.bluetoothAddress,
-                connectivity = if (route.isDirect) {
-                    PeerConnectivityBadge.DIRECT_CONNECTED
-                } else {
-                    PeerConnectivityBadge.REACHABLE_VIA_RELAY
-                },
-                isRelayCapable = false,
-                hopCount = route.hopCount,
-                rttMs = route.estimatedRttMs,
-                packetLossPercent = route.packetLossRatio * 100.0,
-                routeScore = route.score,
-                routeSummary = "Itinéraire : $pathLabels",
-                rssiDbm = null,
-                safetyFingerprint = trusted?.safetyFingerprint,
-                isVerifiedE2ee = trusted?.verifiedByUser == true,
-            )
-        }
-
-        // 3. Discovered & Paired Bluetooth Classic devices not yet holding an active NodeId session
-        val allBtDevices = LinkedHashMap<String, com.dialmesh.bluetooth.BluetoothDeviceInfo>()
-        for (b in btState.bondedDevices) {
-            allBtDevices[b.address.uppercase()] = b
-        }
-        for ((_, d) in btState.discoveredDevices) {
-            val keyAddr = d.address.uppercase()
-            val prev = allBtDevices[keyAddr]
-            allBtDevices[keyAddr] = if (prev != null && d.name.isNullOrBlank()) {
-                d.copy(name = prev.name, bondState = prev.bondState)
-            } else {
-                d
+            val key = "node:$hex"
+            if (!result.containsKey(key) && candidate.hopCount > 1) {
+                val trusted = trustedMap[hex.lowercase()]
+                result[key] = PeerListItemUi(
+                    key = key,
+                    displayName = trusted?.displayName?.takeIf { it.isNotBlank() } ?: "Nœud ${destId.shortId()}",
+                    nodeIdHex = hex,
+                    shortNodeId = destId.shortId(),
+                    bluetoothAddress = trusted?.bluetoothAddress,
+                    connectivity = PeerConnectivityBadge.REACHABLE_VIA_RELAY,
+                    deviceMode = BluetoothDeviceMode.CLASSIC_ONLY,
+                    isVoiceCapable = true,
+                    isRelayCapable = false,
+                    hopCount = candidate.hopCount,
+                    rttMs = candidate.estimatedRttMs,
+                    packetLossPercent = candidate.packetLossRatio * 100.0,
+                    routeScore = candidate.score,
+                    routeSummary = "Relais (${candidate.hopCount} sauts • via ${candidate.nextHop.shortId()})",
+                    rssiDbm = null,
+                    safetyFingerprint = trusted?.safetyFingerprint,
+                    isVerifiedE2ee = trusted?.verifiedByUser == true,
+                    transportSelectionReason = "Routage Mesh multi-sauts sur RFCOMM",
+                )
             }
         }
 
-        for ((upperAddr, dev) in allBtDevices) {
-            if (claimedAddresses.contains(upperAddr)) continue
-            val pending = btState.pendingConnectionStates[dev.address]
-            val pinnedForAddr = trustedMap.values.firstOrNull {
-                it.bluetoothAddress?.equals(dev.address, ignoreCase = true) == true
-            }
+        // 3. Discovered, Bonded, and BLE-discovered devices not yet connected via RFCOMM
+        val allAddresses = linkedSetOf<String>()
+        btState.discoveredDevices.keys.forEach { allAddresses += it }
+        btState.bondedDevices.forEach { allAddresses += it.address }
+        tmState.peerCapabilities.keys.forEach { allAddresses += it }
+
+        allAddresses.forEach { addr ->
+            if (knownAddresses.contains(addr.uppercase())) return@forEach
+            val classicDev = btState.discoveredDevices[addr] ?: btState.bondedDevices.firstOrNull { it.address == addr }
+            val caps = tmState.peerCapabilities[addr]
+            val pending = btState.pendingConnectionStates[addr]
+            val gattConnected = container.transportManager.bleGattTransport.connectedSessions.value.containsKey(addr)
+            val trusted = trustedMap.values.firstOrNull { it.bluetoothAddress.equals(addr, ignoreCase = true) }
 
             val badge = when {
-                pending == PeerLinkState.CONNECTING_SOCKET ||
-                    pending == PeerLinkState.CONFIRMING_HELLO ||
-                    pending == PeerLinkState.RECONNECTING -> PeerConnectivityBadge.CONNECTING
-                btState.discoveredDevices.containsKey(dev.address) -> PeerConnectivityBadge.DISCOVERED_NEARBY
-                else -> PeerConnectivityBadge.PAIRED_OFFLINE
+                pending == PeerLinkState.CONNECTING_SOCKET || pending == PeerLinkState.CONFIRMING_HELLO ->
+                    PeerConnectivityBadge.CONNECTING
+                gattConnected -> PeerConnectivityBadge.GATT_SIGNALING_ONLY
+                btState.bondedDevices.any { it.address.equals(addr, ignoreCase = true) } ->
+                    PeerConnectivityBadge.PAIRED_OFFLINE
+                else -> PeerConnectivityBadge.DISCOVERED_NEARBY
             }
 
-            val peerNodeHex = pinnedForAddr?.nodeIdHex
-            itemsByKey["bt:$upperAddr"] = PeerListItemUi(
-                key = "bt:$upperAddr",
-                displayName = dev.name?.takeIf { it.isNotBlank() }
-                    ?: pinnedForAddr?.displayName?.takeIf { it.isNotBlank() }
-                    ?: "Appareil Bluetooth (${dev.address.takeLast(5)})",
-                nodeIdHex = peerNodeHex,
-                shortNodeId = peerNodeHex?.take(8)?.uppercase(),
-                bluetoothAddress = dev.address,
+            val mode = caps?.deviceMode ?: BluetoothDeviceMode.CLASSIC_ONLY
+            val voiceCapable = caps?.isVoiceCapable ?: true
+            val name = classicDev?.name?.takeIf { it.isNotBlank() }
+                ?: caps?.name?.takeIf { it.isNotBlank() }
+                ?: trusted?.displayName?.takeIf { it.isNotBlank() }
+                ?: addr
+
+            result["bt:$addr"] = PeerListItemUi(
+                key = "bt:$addr",
+                displayName = name,
+                nodeIdHex = trusted?.nodeIdHex,
+                shortNodeId = trusted?.nodeIdHex?.take(8) ?: caps?.nodeIdPrefixHex,
+                bluetoothAddress = addr,
                 connectivity = badge,
-                isRelayCapable = false,
+                deviceMode = mode,
+                isVoiceCapable = voiceCapable,
+                isRelayCapable = caps?.supportsRelay == true,
                 hopCount = null,
                 rttMs = null,
                 packetLossPercent = null,
                 routeScore = null,
-                routeSummary = null,
-                rssiDbm = dev.rssiDbm,
-                safetyFingerprint = pinnedForAddr?.safetyFingerprint,
-                isVerifiedE2ee = pinnedForAddr?.verifiedByUser == true,
+                routeSummary = if (voiceCapable) mode.frenchLabel else "BLE uniquement (voix indisponible)",
+                rssiDbm = caps?.rssiDbm ?: classicDev?.rssiDbm,
+                safetyFingerprint = trusted?.safetyFingerprint,
+                isVerifiedE2ee = trusted?.verifiedByUser == true,
+                transportSelectionReason = null,
             )
         }
 
-        return itemsByKey.values.toList()
+        return result.values.sortedWith(
+            compareBy<PeerListItemUi> {
+                when (it.connectivity) {
+                    PeerConnectivityBadge.DIRECT_CONNECTED -> 0
+                    PeerConnectivityBadge.REACHABLE_VIA_RELAY -> 1
+                    PeerConnectivityBadge.CONNECTING -> 2
+                    PeerConnectivityBadge.GATT_SIGNALING_ONLY -> 3
+                    PeerConnectivityBadge.DISCOVERED_NEARBY -> 4
+                    PeerConnectivityBadge.PAIRED_OFFLINE -> 5
+                }
+            }.thenBy { it.displayName.lowercase() },
+        )
     }
 
     private fun mapCallUiState(
-        raw: CallUiState,
+        callSnap: CallUiState,
         trustedMap: Map<String, TrustedPeerRecord>,
     ): CallScreenUiState {
-        val visualPhase = when (raw.phase) {
+        val visualPhase = when (callSnap.phase) {
             CallPhase.IDLE -> CallVisualPhase.IDLE
             CallPhase.CONNECTING_RFCOMM -> CallVisualPhase.CONNECTING_RFCOMM
             CallPhase.NEGOTIATING_E2EE_HANDSHAKE -> CallVisualPhase.HANDSHAKE_E2EE
@@ -615,70 +672,52 @@ class MainViewModel(
             CallPhase.RECONNECTING -> CallVisualPhase.RECONNECTING
             CallPhase.ENDING, CallPhase.ENDED -> CallVisualPhase.ENDED_OR_FAILED
         }
-
-        val peerHex = raw.peerNodeId?.toHex().orEmpty()
-        val peerShort = raw.peerNodeId?.shortId() ?: "----"
-        val trusted = if (peerHex.isNotEmpty()) trustedMap[peerHex.lowercase()] else null
-
-        val routeLabels = if (raw.activeRoutePath.isEmpty()) {
-            if (raw.peerNodeId != null) {
-                listOf("VOUS", raw.peerDisplayName.ifBlank { peerShort })
-            } else {
-                emptyList()
-            }
-        } else {
-            buildList {
+        val pathLabels = buildList {
+            if (callSnap.activeRoutePath.isNotEmpty()) {
                 add("VOUS")
-                raw.activeRoutePath.forEachIndexed { idx, hopId ->
-                    if (idx == raw.activeRoutePath.lastIndex) {
-                        add(raw.peerDisplayName.ifBlank { hopId.shortId() })
-                    } else {
-                        val relayName = trustedMap[hopId.toHex().lowercase()]?.displayName
-                        add(relayName?.let { "RELAIS:$it" } ?: "RELAIS:${hopId.shortId()}")
-                    }
+                callSnap.activeRoutePath.forEachIndexed { idx, nodeId ->
+                    val name = trustedMap[nodeId.toHex().lowercase()]?.displayName
+                        ?: if (idx == callSnap.activeRoutePath.lastIndex) callSnap.peerDisplayName else null
+                    add(name?.takeIf { it.isNotBlank() } ?: nodeId.shortId())
                 }
             }
         }
-
-        val endReason = raw.endReason
-        val detail = when {
-            raw.phase == CallPhase.ENDED && endReason != null -> endReason.frenchLabel
-            raw.statusDetail.isNotBlank() && raw.phase != CallPhase.IDLE -> raw.statusDetail
-            else -> null
-        }
-
         return CallScreenUiState(
-            isCallActiveOrPending = raw.isCallInProgress,
-            isIncomingRinging = raw.phase == CallPhase.INCOMING_RINGING,
+            isCallActiveOrPending = callSnap.isCallInProgress,
+            isIncomingRinging = callSnap.phase == CallPhase.INCOMING_RINGING,
             phase = visualPhase,
-            peerDisplayName = raw.peerDisplayName.ifBlank {
-                trusted?.displayName ?: if (peerHex.isNotEmpty()) "Noeud $peerShort" else "Prêt à appeler"
-            },
-            peerNodeIdHex = peerHex,
-            peerShortId = peerShort,
-            peerBluetoothAddress = raw.peerBluetoothAddress ?: trusted?.bluetoothAddress,
-            securityLevel = raw.securityLevel,
-            safetyFingerprint = raw.safetyNumber?.shortHexFingerprint ?: trusted?.safetyFingerprint,
-            fullSafetyNumberNumeric = raw.safetyNumber?.numericCode,
-            isPeerVerified = raw.isPeerVerifiedByUser || (trusted?.verifiedByUser == true),
-            durationSeconds = raw.callDurationSeconds,
-            bitrateBps = raw.currentBitrateBps,
-            sampleRateHz = raw.audioSampleRateHz,
-            estimatedLatencyMs = raw.estimatedLatencyMs,
-            packetLossPercent = raw.packetLossPercent,
-            jitterMs = raw.jitterMs,
-            relayHopCount = raw.relayCount,
-            routePathLabels = routeLabels,
-            isMicMuted = raw.isMicMuted,
-            isSpeakerphoneOn = raw.isSpeakerphoneEnabled,
-            txMicLevelNormalized = raw.txAudioLevel.rmsNormalized,
-            rxSpeakerLevelNormalized = raw.rxAudioLevel.rmsNormalized,
-            statusDetailMessage = detail,
+            peerDisplayName = callSnap.peerDisplayName.ifBlank { "Aucun correspondant" },
+            peerNodeIdHex = callSnap.peerNodeId?.toHex().orEmpty(),
+            peerShortId = callSnap.peerNodeId?.shortId() ?: "----",
+            peerBluetoothAddress = callSnap.peerBluetoothAddress,
+            securityLevel = callSnap.securityLevel,
+            safetyFingerprint = callSnap.safetyNumber?.shortHexFingerprint,
+            fullSafetyNumberNumeric = callSnap.safetyNumber?.numericCode,
+            isPeerVerified = callSnap.isPeerVerifiedByUser,
+            activeTransportLabel = callSnap.activeTransportLabel,
+            codecName = callSnap.codecName,
+            codecFecEnabled = callSnap.codecFecEnabled,
+            durationSeconds = callSnap.callDurationSeconds,
+            bitrateBps = callSnap.currentBitrateBps,
+            sampleRateHz = callSnap.audioSampleRateHz,
+            estimatedLatencyMs = callSnap.estimatedLatencyMs,
+            packetLossPercent = callSnap.packetLossPercent,
+            jitterMs = callSnap.jitterMs,
+            relayHopCount = callSnap.relayCount,
+            routePathLabels = pathLabels,
+            isMicMuted = callSnap.isMicMuted,
+            isSpeakerphoneOn = callSnap.isSpeakerphoneEnabled,
+            activeAudioRoute = callSnap.activeAudioRoute,
+            availableAudioRoutes = callSnap.availableAudioRoutes,
+            txMicLevelNormalized = callSnap.txAudioLevel.rmsNormalized,
+            rxSpeakerLevelNormalized = callSnap.rxAudioLevel.rmsNormalized,
+            statusDetailMessage = callSnap.endReason?.frenchLabel ?: callSnap.statusDetail,
         )
     }
 
     private data class NetworkBundle(
         val btState: BluetoothManagerState,
+        val tmState: BluetoothTransportManagerState,
         val routing: RoutingTableSnapshot,
         val relayState: com.dialmesh.relay.RelayState,
         val trustedPeers: Map<String, TrustedPeerRecord>,
@@ -694,9 +733,7 @@ class MainViewModel(
     class Factory(private val container: DialMeshContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            require(modelClass.isAssignableFrom(MainViewModel::class.java)) {
-                "Unknown ViewModel class: ${modelClass.name}"
-            }
+            require(modelClass.isAssignableFrom(MainViewModel::class.java))
             return MainViewModel(container) as T
         }
     }

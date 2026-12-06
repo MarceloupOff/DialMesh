@@ -36,10 +36,35 @@ enum class PrivacyAuthPolicy {
 }
 
 @Serializable
+enum class ThemeMode {
+    SYSTEM,
+    DARK,
+    LIGHT,
+    ;
+
+    companion object {
+        fun fromNameOrDefault(
+            name: String?,
+            default: ThemeMode = SYSTEM,
+        ): ThemeMode = entries.firstOrNull { it.name == name } ?: default
+    }
+}
+
+/**
+ * Persisted user settings for DialMesh 2.0.
+ *
+ * Strict defaults:
+ * - [relayModeEnabled] = `false` (explicit user opt-in required).
+ * - [soundNotificationsEnabled] = `false` (silent by default; zero synthetic modem or Bluetooth sounds).
+ * - [hapticFeedbackEnabled] = `true` (discrete configurable haptic feedback).
+ */
+@Serializable
 data class DialMeshSettings(
     val displayName: String = DEFAULT_DISPLAY_NAME,
-    val modemSoundEnabled: Boolean = true,
-    val modemVolume: Float = 0.75f,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val hapticFeedbackEnabled: Boolean = true,
+    val soundNotificationsEnabled: Boolean = false,
+    val bleDiscoveryEnabled: Boolean = true,
     val audioQuality: AudioQualityProfile = AudioQualityProfile.BALANCED_20K,
     val relayModeEnabled: Boolean = false,
     val maxRelayConnections: Int = 3,
@@ -49,17 +74,15 @@ data class DialMeshSettings(
 ) {
     fun normalized(): DialMeshSettings {
         val cleanName = displayName.trim().take(MAX_DISPLAY_NAME_LENGTH).ifEmpty { DEFAULT_DISPLAY_NAME }
-        val clampedVolume = if (modemVolume.isNaN()) 0.75f else modemVolume.coerceIn(0.0f, 1.0f)
         val clampedConnections = maxRelayConnections.coerceIn(MIN_RELAY_CONNECTIONS, MAX_RELAY_CONNECTIONS)
         return copy(
             displayName = cleanName,
-            modemVolume = clampedVolume,
             maxRelayConnections = clampedConnections,
         )
     }
 
     companion object {
-        const val DEFAULT_DISPLAY_NAME = "MODEM-NODE"
+        const val DEFAULT_DISPLAY_NAME = "DialMesh-Node"
         const val MAX_DISPLAY_NAME_LENGTH = 32
         const val MIN_RELAY_CONNECTIONS = 1
         const val MAX_RELAY_CONNECTIONS = 7

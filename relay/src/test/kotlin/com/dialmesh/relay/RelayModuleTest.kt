@@ -179,8 +179,11 @@ class RelayModuleTest {
 
                 val decodedAudio = AudioFrameHeader.decodeBinary(arrivedAtC.payload).getOrThrow()
                 assertArrayEquals(simulatedAeadCiphertext, decodedAudio.encryptedOpusPayload)
-                assertEquals(1L, relayB.state.value.packetsForwarded)
-                assertEquals(1, relayB.state.value.activeRelayedSessions.size)
+                val updatedRelayState = withTimeout(1_000L) {
+                    relayB.state.first { it.packetsForwarded >= 1L && it.activeRelayedSessions.isNotEmpty() }
+                }
+                assertEquals(1L, updatedRelayState.packetsForwarded)
+                assertEquals(1, updatedRelayState.activeRelayedSessions.size)
             } finally {
                 relayB.close()
                 routerA.close()

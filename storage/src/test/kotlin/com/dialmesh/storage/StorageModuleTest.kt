@@ -29,18 +29,18 @@ class StorageModuleTest {
     fun defaultSettingsRequireExplicitRelayConsentAndClampBounds() {
         val defaults = DialMeshSettings()
         assertFalse("Relay mode MUST default to false", defaults.relayModeEnabled)
-        assertTrue(defaults.modemSoundEnabled)
-        assertEquals(0.75f, defaults.modemVolume, 0.0001f)
+        assertFalse("App MUST be silent by default (no 56K modem or synthetic beeps)", defaults.soundNotificationsEnabled)
+        assertTrue(defaults.hapticFeedbackEnabled)
+        assertTrue(defaults.bleDiscoveryEnabled)
+        assertEquals(ThemeMode.SYSTEM, defaults.themeMode)
         assertEquals(AudioQualityProfile.BALANCED_20K, defaults.audioQuality)
         assertEquals(PrivacyAuthPolicy.TOFU_TRUST_ON_FIRST_USE, defaults.privacyPolicy)
 
         val outOfBounds = DialMeshSettings(
             displayName = "   ",
-            modemVolume = 4.2f,
             maxRelayConnections = 99,
         ).normalized()
         assertEquals(DialMeshSettings.DEFAULT_DISPLAY_NAME, outOfBounds.displayName)
-        assertEquals(1.0f, outOfBounds.modemVolume, 0.0001f)
         assertEquals(DialMeshSettings.MAX_RELAY_CONNECTIONS, outOfBounds.maxRelayConnections)
     }
 
@@ -54,9 +54,11 @@ class StorageModuleTest {
 
         assertFalse(repo1.awaitLoaded().relayModeEnabled)
 
-        repo1.updateDisplayName("RETRO-MODEM-01")
-        repo1.updateModemSoundEnabled(false)
-        repo1.updateModemVolume(0.42f)
+        repo1.updateDisplayName("Galaxy-S25-Node")
+        repo1.updateThemeMode(ThemeMode.DARK)
+        repo1.updateHapticFeedbackEnabled(false)
+        repo1.updateSoundNotificationsEnabled(true)
+        repo1.updateBleDiscoveryEnabled(false)
         repo1.updateAudioQuality(AudioQualityProfile.LOW_BANDWIDTH_12K)
         repo1.updateRelayModeEnabled(true)
         repo1.updateMaxRelayConnections(4)
@@ -71,9 +73,11 @@ class StorageModuleTest {
         val repo2 = DataStoreSettingsRepository(dataStore = ds2, scope = scope2)
         val reloaded = repo2.awaitLoaded()
 
-        assertEquals("RETRO-MODEM-01", reloaded.displayName)
-        assertFalse(reloaded.modemSoundEnabled)
-        assertEquals(0.42f, reloaded.modemVolume, 0.001f)
+        assertEquals("Galaxy-S25-Node", reloaded.displayName)
+        assertEquals(ThemeMode.DARK, reloaded.themeMode)
+        assertFalse(reloaded.hapticFeedbackEnabled)
+        assertTrue(reloaded.soundNotificationsEnabled)
+        assertFalse(reloaded.bleDiscoveryEnabled)
         assertEquals(AudioQualityProfile.LOW_BANDWIDTH_12K, reloaded.audioQuality)
         assertTrue(reloaded.relayModeEnabled)
         assertEquals(4, reloaded.maxRelayConnections)

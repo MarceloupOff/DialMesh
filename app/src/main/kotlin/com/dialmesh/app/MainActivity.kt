@@ -6,11 +6,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,144 +22,145 @@ import com.dialmesh.app.ui.DialMeshAppShell
 import com.dialmesh.app.ui.theme.DialMeshTheme
 import com.dialmesh.app.viewmodel.MainViewModel
 import com.dialmesh.bluetooth.AndroidRfcommTransport
-import com.dialmesh.bluetooth.BluetoothPermissionChecker
+import com.dialmesh.bluetooth.BluetoothConstants
 
 class MainActivity : ComponentActivity() {
 
+    private val app: DialMeshApplication
+        get() = application as DialMeshApplication
+
     private val viewModel: MainViewModel by viewModels {
-        val app = application as DialMeshApplication
         MainViewModel.Factory(app.container)
     }
 
-    private var pendingCallTargetAfterAudioPerm: PeerListItemUi? = null
-    private var pendingAcceptIncomingAfterAudioPerm: Boolean = false
-    private var pendingActionAfterBtPerm: (() -> Unit)? = null
+    private var pendingCallAfterMicGrant: PeerListItemUi? = null
+    private var pendingAcceptAfterMicGrant: Boolean = false
 
-    private val bluetoothPermissionsLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
+    private val btPermissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
     ) {
-        syncPermissionsIntoViewModel()
-        val pending = pendingActionAfterBtPerm
-        pendingActionAfterBtPerm = null
-        if (hasBluetoothCorePermissions()) {
-            pending?.invoke()
-        } else {
-            viewModel.postBanner("Permissions Bluetooth requises pour détecter et connecter les pairs.")
-        }
+        syncPermissionsToViewModel()
     }
 
-    private val audioPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        syncPermissionsIntoViewModel()
-        val micGranted = grants[Manifest.permission.RECORD_AUDIO] == true || hasRecordAudioPermission()
-        val pendingPeer = pendingCallTargetAfterAudioPerm
-        val pendingAccept = pendingAcceptIncomingAfterAudioPerm
-        pendingCallTargetAfterAudioPerm = null
-        pendingAcceptIncomingAfterAudioPerm = false
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        syncPermissionsToViewModel()
+        val peerToDial = pendingCallAfterMicGrant
+        val acceptPending = pendingAcceptAfterMicGrant
+        pendingCallAfterMicGrant = null
+        pendingAcceptAfterMicGrant = false
 
-        if (micGranted) {
-            when {
-                pendingPeer != null -> viewModel.startCallToPeer(pendingPeer)
-                pendingAccept -> viewModel.acceptIncomingCall()
+        if (granted) {
+            if (acceptPending) {
+                viewModel.acceptIncomingCall()
+            } else if (peerToDial != null) {
+                viewModel.startCallToPeer(peerToDial)
             }
         } else {
-            viewModel.postBanner("Permission microphone refusée : impossible d'ouvrir un appel vocal.")
+            viewModel.postBanner("Permission microphone refusée — requise uniquement pendant un appel vocal.")
         }
     }
 
     private val enableBluetoothLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
+        ActivityResultContracts.StartActivityForResult(),
     ) {
-        syncPermissionsIntoViewModel()
+        syncPermissionsToViewModel()
     }
 
     private val discoverableLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) {
-        syncPermissionsIntoViewModel()
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode > 0) {
+            viewModel.postBanner("Téléphone détectable en Bluetooth pendant ${result.resultCode}s.")
+        } else {
+            viewModel.postBanner("Visibilité Bluetooth annulée.")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-        )
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        syncPermissionsIntoViewModel()
+
+        syncPermissionsToViewModel()
 
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-            DialMeshTheme {
+            DialMeshTheme(
+                themeMode = state.settings.themeMode,
+                hapticsEnabled = state.settings.hapticFeedbackEnabled,
+            ) {
                 DialMeshAppShell(
                     state = state,
                     onNavigate = viewModel::navigateTo,
-                    onRequestBluetoothPermissions = { requestBluetoothAndNotificationPermissions(null) },
-                    onRequestEnableBluetooth = ::requestEnableBluetoothAdapter,
-                    onRequestDiscoverable = ::requestBluetoothDiscoverability,
+                    onRequestBluetoothPermissions = ::requestBluetoothAndNotificationPermissions,
+                    onRequestEnableBluetooth = ::requestEnableBluetooth,
+                    onRequestDiscoverable = ::requestBluetoothDiscoverable,
+                    onRefreshBluetoothHardware = viewModel::refreshBluetoothHardware,
                     onStartDiscovery = {
-                        ensureBluetoothThen { viewModel.startBluetoothDiscovery() }
+                        if (!isGranted(Manifest.permission.BLUETOOTH_SCAN) ||
+                            !isGranted(Manifest.permission.BLUETOOTH_CONNECT)
+                        ) {
+                            requestBluetoothAndNotificationPermissions()
+                        } else {
+                            viewModel.startBluetoothDiscovery()
+                        }
                     },
                     onStopDiscovery = viewModel::stopBluetoothDiscovery,
                     onRefreshBonded = {
-                        ensureBluetoothThen { viewModel.refreshBondedDevices() }
+                        if (!isGranted(Manifest.permission.BLUETOOTH_CONNECT)) {
+                            requestBluetoothAndNotificationPermissions()
+                        } else {
+                            viewModel.refreshBondedDevices()
+                        }
                     },
-                    onSelectPeer = viewModel::selectDialTarget,
                     onConnectRfcomm = { peer ->
-                        ensureBluetoothThen { viewModel.connectRfcommToPeer(peer) }
+                        if (!isGranted(Manifest.permission.BLUETOOTH_CONNECT)) {
+                            requestBluetoothAndNotificationPermissions()
+                        } else {
+                            viewModel.connectRfcommToPeer(peer)
+                        }
                     },
                     onDisconnectRfcomm = viewModel::disconnectRfcommFromPeer,
-                    onCallPeer = { peer ->
-                        ensureBluetoothThen {
-                            if (hasRecordAudioPermission()) {
-                                viewModel.startCallToPeer(peer)
-                            } else {
-                                pendingCallTargetAfterAudioPerm = peer
-                                requestAudioAndNotificationPermissions()
-                            }
-                        }
-                    },
-                    onAcceptIncoming = {
-                        if (hasRecordAudioPermission()) {
-                            viewModel.acceptIncomingCall()
-                        } else {
-                            pendingAcceptIncomingAfterAudioPerm = true
-                            requestAudioAndNotificationPermissions()
-                        }
-                    },
+                    onCallPeer = ::initiateCallWithMicPermissionGuard,
+                    onAcceptIncoming = ::acceptIncomingWithMicPermissionGuard,
                     onRejectIncoming = viewModel::rejectIncomingCall,
                     onHangUp = viewModel::hangUpCall,
                     onToggleMute = viewModel::toggleMicMute,
                     onToggleSpeakerphone = viewModel::toggleSpeakerphone,
+                    onSelectAudioRoute = viewModel::selectAudioRoute,
                     onOpenCallSafetyVerification = viewModel::openSafetyVerificationForCurrentCall,
                     onInspectPeerSafety = viewModel::openSafetyVerificationForPeer,
-                    onSetPeerVerifiedFromDialog = viewModel::setPeerVerified,
+                    onSetPeerVerifiedFromDialog = { hex, verified ->
+                        viewModel.setPeerVerified(hex, verified)
+                        viewModel.dismissSafetyDialog()
+                    },
                     onDismissSafetyDialog = viewModel::dismissSafetyDialog,
-                    onSetRelayEnabled = { enabled ->
-                        if (enabled) {
-                            ensureBluetoothThen { viewModel.setRelayModeEnabled(true) }
+                    onSetRelayEnabled = { enable ->
+                        if (enable && !isGranted(Manifest.permission.BLUETOOTH_CONNECT)) {
+                            requestBluetoothAndNotificationPermissions()
                         } else {
-                            viewModel.setRelayModeEnabled(false)
+                            viewModel.setRelayModeEnabled(enable)
                         }
                     },
                     onStopRelayImmediately = viewModel::stopRelayImmediately,
-                    onCopyDiagnosticReport = ::copyDiagnosticsToClipboard,
+                    onCopyDiagnosticReport = ::copySanitizedDiagnosticsToClipboard,
                     onClearLogs = viewModel::clearDiagnosticLogs,
                     onUpdateDisplayName = viewModel::updateDisplayName,
-                    onUpdateModemSoundEnabled = viewModel::updateModemSoundEnabled,
-                    onUpdateModemVolume = viewModel::updateModemVolume,
-                    onPreviewModemSequence = viewModel::startModemPreview,
-                    onStopModemPreview = viewModel::stopModemPreview,
+                    onUpdateThemeMode = viewModel::updateThemeMode,
+                    onUpdateHapticFeedback = viewModel::updateHapticFeedbackEnabled,
+                    onUpdateSoundNotifications = viewModel::updateSoundNotificationsEnabled,
+                    onUpdateBleDiscovery = viewModel::updateBleDiscoveryEnabled,
                     onUpdateAudioQuality = viewModel::updateAudioQuality,
                     onUpdateMaxRelayConnections = viewModel::updateMaxRelayConnections,
                     onUpdatePrivacyPolicy = viewModel::updatePrivacyPolicy,
-                    onToggleTrustedPeerVerified = { rec ->
-                        viewModel.setPeerVerified(rec.nodeIdHex, !rec.verifiedByUser)
+                    onToggleTrustedPeerVerified = { peer ->
+                        viewModel.setPeerVerified(peer.nodeIdHex, !peer.verifiedByUser)
                     },
                     onRemoveTrustedPeer = viewModel::removeTrustedPeer,
-                    onUpdatePersistentNotifications = viewModel::updatePersistentNotifications,
-                    onUpdateVerboseDiagnostics = viewModel::updateVerboseDiagnostics,
+                    onUpdatePersistentNotifications = viewModel::updatePersistentNotificationsEnabled,
+                    onUpdateVerboseDiagnostics = viewModel::updateVerboseDiagnosticsEnabled,
                     onResetDefaults = viewModel::resetSettingsToDefaults,
                 )
             }
@@ -170,87 +169,95 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        syncPermissionsIntoViewModel()
+        syncPermissionsToViewModel()
     }
 
-    private fun ensureBluetoothThen(action: () -> Unit) {
-        if (hasBluetoothCorePermissions()) {
-            action()
+    private fun syncPermissionsToViewModel() {
+        val notifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            isGranted(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            requestBluetoothAndNotificationPermissions(action)
+            true
         }
+        viewModel.updateRuntimePermissions(
+            RuntimePermissionsUiState(
+                bluetoothScanGranted = isGranted(Manifest.permission.BLUETOOTH_SCAN),
+                bluetoothConnectGranted = isGranted(Manifest.permission.BLUETOOTH_CONNECT),
+                bluetoothAdvertiseGranted = isGranted(Manifest.permission.BLUETOOTH_ADVERTISE),
+                recordAudioGranted = isGranted(Manifest.permission.RECORD_AUDIO),
+                postNotificationsGranted = notifGranted,
+            ),
+        )
     }
 
-    private fun requestBluetoothAndNotificationPermissions(afterGrant: (() -> Unit)?) {
-        pendingActionAfterBtPerm = afterGrant
-        val perms = buildList {
-            addAll(BluetoothPermissionChecker.REQUIRED_PERMISSIONS)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }.toTypedArray()
-        bluetoothPermissionsLauncher.launch(perms)
-    }
-
-    private fun requestAudioAndNotificationPermissions() {
-        val perms = buildList {
-            add(Manifest.permission.RECORD_AUDIO)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }.toTypedArray()
-        audioPermissionLauncher.launch(perms)
-    }
-
-    private fun requestEnableBluetoothAdapter() {
-        ensureBluetoothThen {
-            runCatching {
-                enableBluetoothLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-            }.onFailure {
-                viewModel.postBanner("Ouvrez les réglages système pour activer le Bluetooth.")
-            }
+    private fun requestBluetoothAndNotificationPermissions() {
+        val toRequest = mutableListOf(
+            Manifest.permission.BLUETOOTH_SCAN,
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_ADVERTISE,
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            toRequest += Manifest.permission.POST_NOTIFICATIONS
         }
+        btPermissionsLauncher.launch(toRequest.toTypedArray())
     }
 
-    private fun requestBluetoothDiscoverability() {
-        if (!isGranted(Manifest.permission.BLUETOOTH_ADVERTISE) || !isGranted(Manifest.permission.BLUETOOTH_CONNECT)) {
-            requestBluetoothAndNotificationPermissions { requestBluetoothDiscoverability() }
+    private fun requestEnableBluetooth() {
+        if (!isGranted(Manifest.permission.BLUETOOTH_CONNECT)) {
+            requestBluetoothAndNotificationPermissions()
             return
         }
         runCatching {
-            discoverableLauncher.launch(AndroidRfcommTransport.createDiscoverableIntent(120))
+            enableBluetoothLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
         }.onFailure {
-            viewModel.postBanner("Impossible d'ouvrir la fenêtre de visibilité Bluetooth.")
+            viewModel.postBanner("Impossible d'ouvrir la demande d'activation Bluetooth.")
         }
     }
 
-    private fun copyDiagnosticsToClipboard() {
-        val report = viewModel.buildDiagnosticReport()
-        val cm = getSystemService(ClipboardManager::class.java)
-        cm?.setPrimaryClip(ClipData.newPlainText("Rapport Diagnostic DialMesh", report))
-        viewModel.postBanner("Rapport de diagnostic copié dans le presse-papiers.")
+    private fun requestBluetoothDiscoverable() {
+        if (!isGranted(Manifest.permission.BLUETOOTH_ADVERTISE)) {
+            requestBluetoothAndNotificationPermissions()
+            return
+        }
+        runCatching {
+            val intent = AndroidRfcommTransport.createDiscoverableIntent(
+                durationSeconds = BluetoothConstants.DEFAULT_DISCOVERABLE_DURATION_SECONDS,
+            )
+            discoverableLauncher.launch(intent)
+        }.onFailure {
+            viewModel.postBanner("Demande de visibilité Bluetooth indisponible sur cet appareil.")
+        }
     }
 
-    private fun syncPermissionsIntoViewModel() {
-        val snap = RuntimePermissionsUiState(
-            bluetoothScanGranted = isGranted(Manifest.permission.BLUETOOTH_SCAN),
-            bluetoothConnectGranted = isGranted(Manifest.permission.BLUETOOTH_CONNECT),
-            bluetoothAdvertiseGranted = isGranted(Manifest.permission.BLUETOOTH_ADVERTISE),
-            recordAudioGranted = hasRecordAudioPermission(),
-            postNotificationsGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                isGranted(Manifest.permission.POST_NOTIFICATIONS)
-            } else {
-                true
-            },
-        )
-        viewModel.updateRuntimePermissions(snap)
+    private fun initiateCallWithMicPermissionGuard(peer: PeerListItemUi) {
+        if (!isGranted(Manifest.permission.BLUETOOTH_CONNECT)) {
+            requestBluetoothAndNotificationPermissions()
+            return
+        }
+        if (isGranted(Manifest.permission.RECORD_AUDIO)) {
+            viewModel.startCallToPeer(peer)
+        } else {
+            pendingCallAfterMicGrant = peer
+            pendingAcceptAfterMicGrant = false
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
     }
 
-    private fun hasBluetoothCorePermissions(): Boolean =
-        isGranted(Manifest.permission.BLUETOOTH_SCAN) && isGranted(Manifest.permission.BLUETOOTH_CONNECT)
+    private fun acceptIncomingWithMicPermissionGuard() {
+        if (isGranted(Manifest.permission.RECORD_AUDIO)) {
+            viewModel.acceptIncomingCall()
+        } else {
+            pendingAcceptAfterMicGrant = true
+            pendingCallAfterMicGrant = null
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
-    private fun hasRecordAudioPermission(): Boolean =
-        isGranted(Manifest.permission.RECORD_AUDIO)
+    private fun copySanitizedDiagnosticsToClipboard() {
+        val report = viewModel.buildSanitizedDiagnosticReport()
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText("DialMesh 2.0 Diagnostics", report))
+        viewModel.postBanner("Rapport de diagnostic anonymisé copié dans le presse-papiers.")
+    }
 
     private fun isGranted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED

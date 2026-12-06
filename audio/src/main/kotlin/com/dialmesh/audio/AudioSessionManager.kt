@@ -16,12 +16,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-enum class AudioRouteType {
-    EARPIECE,
-    SPEAKERPHONE,
-    WIRED_HEADSET,
-    USB_HEADSET,
-    BLUETOOTH_HEADSET,
+enum class AudioRouteType(val frenchLabel: String) {
+    EARPIECE("Écouteur"),
+    SPEAKERPHONE("Haut-parleur"),
+    WIRED_HEADSET("Casque filaire"),
+    USB_HEADSET("Casque USB-C"),
+    BLUETOOTH_HEADSET("Casque Bluetooth (HFP)"),
+    BLUETOOTH_LE_AUDIO("Casque LE Audio (LC3)"),
 }
 
 data class AudioDeviceEndpoint(
@@ -196,10 +197,10 @@ class AndroidAudioPlatformAdapter(
         AudioDeviceInfo.TYPE_USB_HEADSET,
         AudioDeviceInfo.TYPE_USB_DEVICE,
         -> AudioRouteType.USB_HEADSET
-        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> AudioRouteType.BLUETOOTH_HEADSET
         AudioDeviceInfo.TYPE_BLE_HEADSET,
         AudioDeviceInfo.TYPE_BLE_SPEAKER,
-        -> AudioRouteType.BLUETOOTH_HEADSET
+        -> AudioRouteType.BLUETOOTH_LE_AUDIO
         else -> null
     }
 }
