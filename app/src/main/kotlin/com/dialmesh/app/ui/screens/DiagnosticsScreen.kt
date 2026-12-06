@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -24,16 +23,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dialmesh.app.model.AppUiState
+import com.dialmesh.app.ui.components.ExpandableSectionCard
 import com.dialmesh.app.ui.components.MetricTile
 import com.dialmesh.app.ui.components.ModernSectionCard
+import com.dialmesh.app.ui.components.MonochromeStatusBadge
 import com.dialmesh.app.ui.components.PrimaryActionButton
 import com.dialmesh.app.ui.components.SecondaryActionButton
-import com.dialmesh.app.ui.components.StatusChip
-import com.dialmesh.app.ui.components.technologyStatusColor
-import com.dialmesh.app.ui.theme.DialMeshPalette
+import com.dialmesh.app.ui.components.technologyStatusTone
+import com.dialmesh.app.ui.theme.AmoledPalette
 import com.dialmesh.bluetooth.BluetoothTechnology
 import com.dialmesh.diagnostics.LogLevel
 
+/**
+ * DialMesh 2.1 AMOLED Monochrome Professional Diagnostics screen.
+ */
 @Composable
 fun DiagnosticsScreen(
     state: AppUiState,
@@ -49,23 +52,22 @@ fun DiagnosticsScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
+        item(key = "diag_header") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Diagnostics professionnels",
+                    text = "Diagnostics",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = AmoledPalette.TextPrimary,
                 )
                 Text(
-                    text = "Journaux anonymisés (zéro clé privée, zéro contenu audio) • Uptime ${diag.uptimeMs / 1000}s",
+                    text = "Journaux anonymisés (zéro clé privée, zéro audio) • Uptime ${diag.uptimeMs / 1000}s",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = AmoledPalette.TextSecondary,
                 )
             }
         }
 
-        // Export & Clear actions
-        item {
+        item(key = "diag_actions") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -84,8 +86,7 @@ fun DiagnosticsScreen(
             }
         }
 
-        // Core System & Audio Health
-        item {
+        item(key = "diag_subsystems") {
             ModernSectionCard(
                 title = "État des sous-systèmes",
                 icon = Icons.Rounded.MonitorHeart,
@@ -97,13 +98,11 @@ fun DiagnosticsScreen(
                     MetricTile(
                         label = "Bluetooth",
                         value = diag.bluetoothState,
-                        accent = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
                     )
                     MetricTile(
                         label = "Pipeline Audio",
                         value = diag.audioPipelineState,
-                        accent = DialMeshPalette.CyanAccent,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -114,25 +113,24 @@ fun DiagnosticsScreen(
                     MetricTile(
                         label = "Batterie / Relais",
                         value = "${state.relayState.batteryPercent}% • ${if (state.relayState.userConsentEnabled) "ON" else "OFF"}",
-                        accent = DialMeshPalette.SuccessGreen,
                         modifier = Modifier.weight(1f),
                     )
                     MetricTile(
-                        label = "Erreurs totales",
+                        label = "Erreurs",
                         value = "${diag.totalErrors}",
-                        accent = if (diag.totalErrors > 0) DialMeshPalette.DangerRed else DialMeshPalette.SuccessGreen,
+                        emphasized = diag.totalErrors > 0,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
         }
 
-        // Bluetooth Technologies Snapshot
-        item {
-            ModernSectionCard(
-                title = "Transports & technologies détectées",
+        item(key = "diag_bt_techs") {
+            ExpandableSectionCard(
+                title = "Technologies Bluetooth détectées",
                 subtitle = "${hw.deviceManufacturer} ${hw.deviceModel} • Android ${hw.androidVersionRelease} (API ${hw.androidSdkInt})",
                 icon = Icons.Rounded.Bluetooth,
+                initiallyExpanded = true,
             ) {
                 BluetoothTechnology.entries.forEach { tech ->
                     val status = hw.statusOf(tech)
@@ -143,90 +141,90 @@ fun DiagnosticsScreen(
                         Text(
                             text = tech.displayName,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = AmoledPalette.TextPrimary,
                         )
-                        StatusChip(
+                        MonochromeStatusBadge(
                             label = status.frenchLabel,
-                            color = technologyStatusColor(status),
+                            tone = technologyStatusTone(status),
                         )
                     }
                 }
             }
         }
 
-        // Active Links & Audio Quality Metrics
-        item {
+        item(key = "diag_links") {
             ModernSectionCard(
                 title = "Liaisons actives & qualité audio",
-                subtitle = "Appareils découverts : ${state.peers.size} • Connectés RFCOMM : ${state.connectedDirectCount}",
+                subtitle = "Découverts : ${state.peers.size} • Connectés RFCOMM : ${state.connectedDirectCount}",
                 icon = Icons.Rounded.GraphicEq,
             ) {
                 if (diag.activeLinks.isEmpty()) {
                     Text(
-                        text = "Aucune liaison RFCOMM active mesurée pour le moment.",
+                        text = "Aucune liaison RFCOMM active mesurée.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = AmoledPalette.TextSecondary,
                     )
                 } else {
                     diag.activeLinks.values.forEach { link ->
                         Text(
-                            text = "• ${link.peerId.take(8)} : RTT ${link.rttMs.toInt()} ms | Jitter ${link.jitterMs.toInt()} ms | Perte ${"%.1f".format(link.packetLossRatio * 100)}% | ${link.hops} saut(s) | TX ${link.bytesSent / 1024} Ko / RX ${link.bytesReceived / 1024} Ko",
+                            text = "• ${link.peerId.take(8)} : RTT ${link.rttMs.toInt()} ms | Jitter ${link.jitterMs.toInt()} ms | Perte ${"%.1f".format(link.packetLossRatio * 100)}% | ${link.hops} saut(s)",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = AmoledPalette.TextPrimary,
                         )
                     }
                 }
             }
         }
 
-        // Routing Table
-        item {
-            ModernSectionCard(
+        item(key = "diag_routes") {
+            ExpandableSectionCard(
                 title = "Table de routage Mesh (${diag.routes.size})",
                 icon = Icons.Rounded.Hub,
+                initiallyExpanded = false,
             ) {
                 if (diag.routes.isEmpty()) {
                     Text(
                         text = "Aucune route Mesh enregistrée.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = AmoledPalette.TextSecondary,
                     )
                 } else {
                     diag.routes.forEach { r ->
                         Text(
                             text = "• Dest ${r.destinationPeerId.take(8)} via ${r.nextHopPeerId.take(8)} — ${r.hopCount} saut(s) (${if (r.isDirect) "Direct" else "Relais"}) • Score ${"%.1f".format(r.score)}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = AmoledPalette.TextPrimary,
                         )
                     }
                 }
             }
         }
 
-        // Sanitized Technical Log Stream
-        item {
-            ModernSectionCard(
-                title = "Journal technique anonymisé (${state.recentLogs.size})",
+        item(key = "diag_logs") {
+            ExpandableSectionCard(
+                title = "Journal technique (${state.recentLogs.size})",
+                subtitle = "Monochrome haute lisibilité • sans secret ni audio",
                 icon = Icons.Rounded.Terminal,
+                initiallyExpanded = true,
             ) {
                 if (state.recentLogs.isEmpty()) {
                     Text(
                         text = "Journal vide.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = AmoledPalette.TextSecondary,
                     )
                 } else {
                     state.recentLogs.takeLast(30).reversed().forEach { log ->
-                        val lvlColor = when (log.level) {
-                            LogLevel.ERROR -> DialMeshPalette.DangerRed
-                            LogLevel.WARN -> DialMeshPalette.WarningAmber
-                            LogLevel.INFO -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        val textColor = when (log.level) {
+                            LogLevel.ERROR -> AmoledPalette.TextPrimary
+                            LogLevel.WARN -> AmoledPalette.TextPrimary.copy(alpha = 0.88f)
+                            LogLevel.INFO -> AmoledPalette.TextSecondary
+                            else -> AmoledPalette.TextMuted
                         }
                         Text(
                             text = "[${log.level.name.first()}] ${log.tag}: ${log.message}",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            color = lvlColor,
+                            color = textColor,
                             fontWeight = if (log.level == LogLevel.ERROR) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }

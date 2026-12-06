@@ -1,4 +1,4 @@
-# Rapport de Tests — DialMesh 2.0
+# Rapport de Tests — DialMesh 2.1
 
 ## 1. Tests logiciels automatisés (exécutés et vérifiés)
 
@@ -19,7 +19,7 @@ Commande exécutée :
 | `:routing` | `RoutingModuleTest` | Préférence chemin direct 1-saut, hystérésis + confirmation, prévention boucle `A-B-C-A`, découverte 3 nœuds et failover instantané 4 nœuds. |
 | `:relay` | `RelayModuleTest` | Consentement `false` par défaut, opacité E2EE bit-à-bit `A→B→C`, kill switch immédiat, dédup/TTL/rate-limit/batterie critique. |
 | `:call` | `CallModuleTest` | `ForegroundServiceTypeResolver` Android 14+, **TEST A** (2 téléphones direct), **TEST B** (3 téléphones relayé), **TEST C** (perte relais B + failover D), **TEST D** (réseau instable 18% pertes + gigue). |
-| `:app` | `AppModuleTest` | Manifeste fusionné sans `INTERNET` ni localisation, zéro appareil fictif, navigation sur les 7 écrans (incl. `BluetoothScreen`), persistance des réglages 2.0 + export diagnostic anonymisé, découverte et connexion RFCOMM 2 nœuds. |
+| `:app` | `AppModuleTest` | Manifeste fusionné sans `INTERNET` ni localisation, zéro appareil fictif, navigation sur les 7 écrans (incl. `BluetoothScreen`), persistance des réglages + export diagnostic anonymisé, découverte/connexion RFCOMM 2 nœuds, et validation stricte de la palette **AMOLED Monochrome** (`#000000`, `#0A0A0A`, `#111111`, `#242424`, `#FFFFFF`, `#A0A0A0`, `R == G == B`). |
 
 ---
 
@@ -27,7 +27,7 @@ Commande exécutée :
 
 **État actuel de l'environnement de build (`adb devices`)** : aucun téléphone physique ni émulateur n'était connecté en USB au poste de compilation durant la construction de DialMesh 2.0. **Aucun résultat de test matériel n'a été inventé.**
 
-### À exécuter sur matériel réel après installation de `app-debug.apk` (v2.0.0) :
+### À exécuter sur matériel réel après installation de `app-debug.apk` (v2.1.0) :
 - **Samsung Galaxy S25 (Android 17)** : vérifier l'écran *Technologies Bluetooth* (Classic, RFCOMM, BLE, GATT Client/Server, Advertising, A2DP, HFP, LE Audio/LC3, Bluetooth Mesh = Non pris en charge), mode Sombre/Clair, retour haptique, silence par défaut.
 - **Xiaomi Redmi 13C (Android 15)** : vérifier les mêmes technologies matérielles et la dégradation gracieuse si LE Audio ou Extended Advertising n'est pas supporté par le chipset.
 - **Tests croisés S25 ↔ Redmi 13C** : non-régression de la connexion RFCOMM, découverte BLE Dual Mode, appel vocal bidirectionnel Opus E2EE, vérification du `SafetyNumber`, changement de périphérique audio local, reconnexion après coupure Bluetooth.

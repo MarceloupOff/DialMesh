@@ -1,5 +1,6 @@
 package com.dialmesh.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,7 +26,8 @@ import com.dialmesh.app.model.CallScreenUiState
 import com.dialmesh.app.model.SafetyVerificationDialogState
 import com.dialmesh.app.ui.components.ModernSectionCard
 import com.dialmesh.app.ui.components.PrimaryActionButton
-import com.dialmesh.app.ui.theme.DialMeshPalette
+import com.dialmesh.app.ui.components.SecondaryActionButton
+import com.dialmesh.app.ui.theme.AmoledPalette
 
 @Composable
 fun IncomingCallGlobalBanner(
@@ -36,7 +39,8 @@ fun IncomingCallGlobalBanner(
         title = "Appel entrant chiffré • ${callUi.peerDisplayName}",
         subtitle = "Empreinte ${callUi.safetyFingerprint ?: "E2EE"} • Acceptation manuelle requise",
         icon = Icons.Rounded.Call,
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        containerColor = AmoledPalette.SecondarySurface,
+        borderColor = AmoledPalette.TextPrimary,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(
@@ -47,14 +51,12 @@ fun IncomingCallGlobalBanner(
                 text = "Accepter",
                 onClick = onAccept,
                 icon = Icons.Rounded.Call,
-                containerColor = DialMeshPalette.SuccessGreen,
                 modifier = Modifier.weight(1f),
             )
-            PrimaryActionButton(
+            SecondaryActionButton(
                 text = "Refuser",
                 onClick = onReject,
                 icon = Icons.Rounded.CallEnd,
-                containerColor = DialMeshPalette.DangerRed,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -70,11 +72,14 @@ fun SafetyNumberVerificationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
+        containerColor = AmoledPalette.CardBlack,
+        titleContentColor = AmoledPalette.TextPrimary,
+        textContentColor = AmoledPalette.TextSecondary,
         icon = {
-            androidx.compose.material3.Icon(
+            Icon(
                 imageVector = Icons.Rounded.VerifiedUser,
                 contentDescription = null,
-                tint = if (dialog.isCurrentlyVerified) DialMeshPalette.SuccessGreen else MaterialTheme.colorScheme.primary,
+                tint = AmoledPalette.TextPrimary,
             )
         },
         title = {
@@ -83,13 +88,14 @@ fun SafetyNumberVerificationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Comparez ce code de sécurité à 60 chiffres avec votre correspondant (de vive voix ou en personne) pour garantir l'absence d'interception :",
+                    text = "Comparez ce code de sécurité à 60 chiffres avec votre correspondant pour garantir l'absence d'interception :",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = AmoledPalette.TextSecondary,
                 )
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = AmoledPalette.SecondarySurface,
+                    border = BorderStroke(1.dp, AmoledPalette.SubtleBorder),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -98,27 +104,26 @@ fun SafetyNumberVerificationDialog(
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                         ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = AmoledPalette.TextPrimary,
                         modifier = Modifier.padding(12.dp),
                     )
                 }
                 Text(
                     text = "Empreinte courte : ${dialog.shortFingerprint}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = AmoledPalette.TextPrimary,
                 )
             }
         },
         confirmButton = {
             PrimaryActionButton(
-                text = if (dialog.isCurrentlyVerified) "Retirer validation" else "Marquer comme vérifié",
+                text = if (dialog.isCurrentlyVerified) "Retirer validation" else "Marquer vérifié",
                 onClick = { onSetVerified(!dialog.isCurrentlyVerified) },
-                containerColor = if (dialog.isCurrentlyVerified) DialMeshPalette.WarningAmber else DialMeshPalette.SuccessGreen,
             )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Fermer")
+                Text("Fermer", color = AmoledPalette.TextSecondary)
             }
         },
     )

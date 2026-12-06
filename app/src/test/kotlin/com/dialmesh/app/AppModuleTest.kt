@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.dialmesh.app.di.DialMeshContainer
 import com.dialmesh.app.model.DialMeshScreen
 import com.dialmesh.app.model.PeerConnectivityBadge
+import com.dialmesh.app.ui.theme.AmoledPalette
 import com.dialmesh.app.viewmodel.MainViewModel
 import com.dialmesh.bluetooth.SimulatedRfcommNetwork
 import com.dialmesh.call.DialMeshForegroundService
@@ -166,6 +167,35 @@ class AppModuleTest {
                 assertEquals(nodeB.securityManager.localIdentity.nodeIdHex, connected.nodeIdHex)
                 assertEquals("NODE-BRAVO", connected.displayName)
             }
+        }
+    }
+
+    @Test
+    fun amoledPaletteIsStrictlyMonochromePureBlackAndGrayscale() {
+        val tokens = listOf(
+            AmoledPalette.PureBlack,
+            AmoledPalette.CardBlack,
+            AmoledPalette.SecondarySurface,
+            AmoledPalette.ElevatedSurface,
+            AmoledPalette.SubtleBorder,
+            AmoledPalette.StrongBorder,
+            AmoledPalette.TextPrimary,
+            AmoledPalette.TextSecondary,
+            AmoledPalette.TextMuted,
+            AmoledPalette.DisabledSurface,
+            AmoledPalette.DisabledContent,
+            AmoledPalette.IconPrimary,
+            AmoledPalette.IconSecondary,
+        )
+        assertEquals(0xFF000000.toInt(), AmoledPalette.PureBlack.value.shr(32).toInt())
+        assertEquals(0xFF0A0A0A.toInt(), AmoledPalette.CardBlack.value.shr(32).toInt())
+        assertEquals(0xFF111111.toInt(), AmoledPalette.SecondarySurface.value.shr(32).toInt())
+        assertEquals(0xFF242424.toInt(), AmoledPalette.SubtleBorder.value.shr(32).toInt())
+        assertEquals(0xFFFFFFFF.toInt(), AmoledPalette.TextPrimary.value.shr(32).toInt())
+        assertEquals(0xFFA0A0A0.toInt(), AmoledPalette.TextSecondary.value.shr(32).toInt())
+        tokens.forEach { color ->
+            assertEquals("R must equal G for strict monochrome", color.red, color.green, 0.0001f)
+            assertEquals("G must equal B for strict monochrome", color.green, color.blue, 0.0001f)
         }
     }
 

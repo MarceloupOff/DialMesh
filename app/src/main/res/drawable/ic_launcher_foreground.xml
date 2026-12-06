@@ -4,24 +4,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Modern electric-blue & cyan interconnected mesh emblem -->
+    <!-- Pure AMOLED Monochrome Mesh Emblem -->
     <path
-        android:strokeColor="#22D3EE"
-        android:strokeWidth="4.5"
+        android:strokeColor="#A0A0A0"
+        android:strokeWidth="4.0"
         android:strokeLineCap="round"
         android:pathData="M34,38 L74,38 L54,74 Z" />
     <path
-        android:strokeColor="#3B82F6"
-        android:strokeWidth="3.5"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.2"
         android:strokeLineCap="round"
-        android:pathData="M54,28 L54,74" />
-    <path
-        android:fillColor="#3B82F6"
-        android:pathData="M34,30 A8,8 0 1,0 34,46 A8,8 0 1,0 34,30 Z" />
-    <path
-        android:fillColor="#22D3EE"
-        android:pathData="M74,30 A8,8 0 1,0 74,46 A8,8 0 1,0 74,30 Z" />
+        android:pathData="M54,30 L54,74" />
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M54,66 A8,8 0 1,0 54,82 A8,8 0 1,0 54,66 Z" />
+        android:pathData="M34,31 A7,7 0 1,0 34,45 A7,7 0 1,0 34,31 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M74,31 A7,7 0 1,0 74,45 A7,7 0 1,0 74,31 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,67 A7.5,7.5 0 1,0 54,82 A7.5,7.5 0 1,0 54,67 Z" />
 </vector>
