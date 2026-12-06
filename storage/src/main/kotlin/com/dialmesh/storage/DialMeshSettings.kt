@@ -90,13 +90,21 @@ data class DialMeshSettings(
     val privacyPolicy: PrivacyAuthPolicy = PrivacyAuthPolicy.TOFU_TRUST_ON_FIRST_USE,
     val persistentNotificationsEnabled: Boolean = true,
     val verboseDiagnosticsEnabled: Boolean = false,
+    val messagingReadReceiptsEnabled: Boolean = true,
+    val relayStoreAndForwardEnabled: Boolean = false,
+    val relayMessageRetentionMinutes: Int = DEFAULT_RELAY_RETENTION_MINUTES,
+    val maxQueuedMessages: Int = DEFAULT_MAX_QUEUED_MESSAGES,
 ) {
     fun normalized(): DialMeshSettings {
         val cleanName = displayName.trim().take(MAX_DISPLAY_NAME_LENGTH).ifEmpty { DEFAULT_DISPLAY_NAME }
         val clampedConnections = maxRelayConnections.coerceIn(MIN_RELAY_CONNECTIONS, MAX_RELAY_CONNECTIONS)
+        val clampedRetention = relayMessageRetentionMinutes.coerceIn(MIN_RELAY_RETENTION_MINUTES, MAX_RELAY_RETENTION_MINUTES)
+        val clampedQueue = maxQueuedMessages.coerceIn(MIN_QUEUED_MESSAGES, MAX_QUEUED_MESSAGES)
         return copy(
             displayName = cleanName,
             maxRelayConnections = clampedConnections,
+            relayMessageRetentionMinutes = clampedRetention,
+            maxQueuedMessages = clampedQueue,
         )
     }
 
@@ -105,5 +113,11 @@ data class DialMeshSettings(
         const val MAX_DISPLAY_NAME_LENGTH = 32
         const val MIN_RELAY_CONNECTIONS = 1
         const val MAX_RELAY_CONNECTIONS = 7
+        const val MIN_RELAY_RETENTION_MINUTES = 15
+        const val DEFAULT_RELAY_RETENTION_MINUTES = 60
+        const val MAX_RELAY_RETENTION_MINUTES = 1_440
+        const val MIN_QUEUED_MESSAGES = 10
+        const val DEFAULT_MAX_QUEUED_MESSAGES = 100
+        const val MAX_QUEUED_MESSAGES = 200
     }
 }

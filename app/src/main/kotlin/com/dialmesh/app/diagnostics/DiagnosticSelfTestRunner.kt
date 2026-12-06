@@ -5,13 +5,27 @@ import com.dialmesh.bluetooth.AdapterRadioState
 import com.dialmesh.bluetooth.BluetoothTechnology
 import com.dialmesh.codec.OpusConfig
 import com.dialmesh.codec.VoiceCodecFactory
+import com.dialmesh.messaging.ChatMessage
+import com.dialmesh.messaging.InMemoryMessageStore
+import com.dialmesh.messaging.MessageAckKind
+import com.dialmesh.messaging.MessageCrypto
+import com.dialmesh.messaging.MessageDeliveryStatus
+import com.dialmesh.messaging.MessageDirection
+import com.dialmesh.messaging.MessageExpiredException
+import com.dialmesh.messaging.QueuedOutboundMessage
+import com.dialmesh.messaging.RelaySpoolEnvelope
 import com.dialmesh.protocol.DeduplicationCache
 import com.dialmesh.protocol.HopGuard
 import com.dialmesh.protocol.NodeId
 import com.dialmesh.protocol.PacketType
 import com.dialmesh.security.CryptoPrimitives
+import com.dialmesh.security.DialMeshSecurityManager
 import com.dialmesh.security.ReplayCheckResult
 import com.dialmesh.security.ReplayWindow
+import com.dialmesh.security.SoftwareMasterKeyWrapper
+import com.dialmesh.storage.InMemoryKeyBlobStore
+import com.dialmesh.storage.InMemoryTrustedPeerStore
+import kotlinx.coroutines.runBlocking
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -33,6 +47,8 @@ enum class DiagnosticTestType(
     LOCAL_AUDIO("Test audio local", "Exécute un cycle réel d'encodage/décodage Opus 20 ms et vérifie les sorties."),
     CRYPTOGRAPHY("Test de chiffrement E2EE", "Vérifie Ed25519, X25519, HKDF, ChaCha20-Poly1305 et anti-rejeu."),
     ROUTING("Test de routage Mesh", "Vérifie la table Mesh active, la prévention de boucles et la déduplication."),
+    MESSAGING_CRYPTO("Messagerie : E2EE, intégrité & expiration", "Vérifie encodage/décodage, chiffrement, signature, altération, ACK et expiration."),
+    MESSAGING_STORAGE_QUEUE("Messagerie : file, dédup, relais & stockage", "Vérifie file d'attente, déduplication, expiration relais, persistance locale et erreurs."),
 }
 
 data class DiagnosticTestResult(
@@ -66,6 +82,8 @@ class DiagnosticSelfTestRunner(
                 DiagnosticTestType.LOCAL_AUDIO -> testLocalAudio()
                 DiagnosticTestType.CRYPTOGRAPHY -> testCryptography()
                 DiagnosticTestType.ROUTING -> testRouting()
+                DiagnosticTestType.MESSAGING_CRYPTO -> testMessagingCrypto()
+                DiagnosticTestType.MESSAGING_STORAGE_QUEUE -> testMessagingStorageAndQueue()
             }
         } catch (t: Throwable) {
             DiagnosticTestStatus.FAILED to "Exception : ${t.message ?: t.javaClass.simpleName}"
@@ -246,6 +264,88 @@ class DiagnosticSelfTestRunner(
             DiagnosticTestStatus.PASSED to "HopGuard (anti-boucle) & DeduplicationCache OK • ${table.directNeighbors.size} voisin(s) direct(s), ${table.activeRoutes.size} route(s) active(s)."
         } else {
             DiagnosticTestStatus.FAILED to "Échec de vérification du garde anti-boucle ou de la déduplication."
+        }
+    }
+
+    private fun testMessagingCrypto(): Pair<DiagnosticTestStatus, String> {
+        val senderSec = DialMeshSecurityManager.create(InMemoryKeyBlobStore(), InMemoryTrustedPeerStore(), masterKeyWrapper = SoftwareMasterKeyWrapper())
+        val receiverSec = DialMeshSecurityManager.create(InMemoryKeyBlobStore(), InMemoryTrustedPeerStore(), masterKeyWrapper = SoftwareMasterKeyWrapper())
+        return try {
+            val now = clockMs()
+            val payload = MessageCrypto.encryptEnvelope(
+                senderIdentity = senderSec.localIdentity,
+                recipientNodeId = receiverSec.localNodeId,
+                recipientStaticDhPublicKey = receiverSec.localIdentity.staticDhPublicKeyBytes,
+                plaintext = "DialMesh-3.1-SelfTest",
+                sentAtEpochMs = now,
+                expiresAtEpochMs = now + 30_000L,
+            )
+            val dec = MessageCrypto.decryptEnvelope(
+                recipientIdentity = receiverSec.localIdentity,
+                claimedOrigin = senderSec.localNodeId,
+                claimedDestination = receiverSec.localNodeId,
+                payload = payload,
+                nowEpochMs = now + 1_000L,
+            )
+            val roundTripOk = dec.plaintext == "DialMesh-3.1-SelfTest"
+            val tampered = payload.copyOf().also { it[it.lastIndex] = (it[it.lastIndex].toInt() xor 0xFF).toByte() }
+            val tamperRejected = runCatching {
+                MessageCrypto.decryptEnvelope(receiverSec.localIdentity, senderSec.localNodeId, receiverSec.localNodeId, tampered, now + 1_000L)
+            }.isFailure
+            val expiredRejected = try {
+                MessageCrypto.decryptEnvelope(receiverSec.localIdentity, senderSec.localNodeId, receiverSec.localNodeId, payload, now + 60_000L)
+                false
+            } catch (_: MessageExpiredException) {
+                true
+            }
+            val ack = MessageCrypto.encodeSignedAck(receiverSec.localIdentity, senderSec.localNodeId, MessageAckKind.DELIVERED, dec.messageIdHex, now + 2_000L)
+            val ackOk = MessageCrypto.verifySignedAck(receiverSec.localNodeId, senderSec.localNodeId, ack).kind == MessageAckKind.DELIVERED
+
+            if (roundTripOk && tamperRejected && expiredRejected && ackOk) {
+                DiagnosticTestStatus.PASSED to "Encodage/décodage, X25519+ChaCha20-Poly1305+Ed25519, rejet altération, expiration et ACK signé vérifiés."
+            } else {
+                DiagnosticTestStatus.FAILED to "Échec crypto messagerie (rt=$roundTripOk, tamper=$tamperRejected, exp=$expiredRejected, ack=$ackOk)."
+            }
+        } finally {
+            senderSec.close()
+            receiverSec.close()
+        }
+    }
+
+    private fun testMessagingStorageAndQueue(): Pair<DiagnosticTestStatus, String> = runBlocking {
+        val tempStore = InMemoryMessageStore()
+        val now = clockMs()
+        val convId = "0123456789abcdef0123456789abcdef"
+        val msgId = "fedcba9876543210fedcba9876543210"
+        tempStore.saveMessage(
+            ChatMessage(
+                messageIdHex = msgId,
+                conversationIdHex = convId,
+                direction = MessageDirection.OUTBOUND,
+                bodyText = "Test local",
+                sentAtEpochMs = now,
+                expiresAtEpochMs = now + 10_000L,
+                status = MessageDeliveryStatus.PENDING,
+            ),
+            peerDisplayNameHint = "DiagPeer",
+        )
+        val persistedOk = tempStore.getMessage(msgId)?.status == MessageDeliveryStatus.PENDING
+        val queuedOk = tempStore.enqueueOutbound(
+            QueuedOutboundMessage(msgId, convId, byteArrayOf(1, 2, 3), 1L, now + 10_000L, 0, now, now),
+            maxQueueSize = 10,
+        )
+        tempStore.markMessageIdSeen(msgId, now, now + 60_000L)
+        val dedupOk = tempStore.hasSeenMessageId(msgId)
+        val relayStored = tempStore.storeRelayEnvelope(
+            RelaySpoolEnvelope(msgId, convId, convId, byteArrayOf(4, 5, 6), 2L, 2, now, now + 1_000L),
+        )
+        val prunedCount = tempStore.pruneExpired(now + 20_000L)
+        val liveSnap = container.messagingEngine.snapshot.value
+
+        if (persistedOk && queuedOk && dedupOk && relayStored && prunedCount >= 2) {
+            DiagnosticTestStatus.PASSED to "Stockage, file d'attente, déduplication, expiration relais OK • Actif : ${liveSnap.conversations.size} conv., ${liveSnap.pendingOutboundCount} en attente, ${liveSnap.relaySpoolCount} en relais."
+        } else {
+            DiagnosticTestStatus.FAILED to "Échec vérification file/stockage/expiration messagerie."
         }
     }
 }

@@ -215,7 +215,10 @@ class RelayEngine(
         PacketType.CALL_END,
         PacketType.AUDIO,
         PacketType.ROUTE_REQUEST,
-        PacketType.ROUTE_RESPONSE -> true
+        PacketType.ROUTE_RESPONSE,
+        PacketType.TEXT_MESSAGE,
+        PacketType.MESSAGE_ACK,
+        PacketType.MESSAGE_KEY_EXCHANGE -> true
 
         PacketType.HELLO,
         PacketType.ROUTE_ADVERTISEMENT,

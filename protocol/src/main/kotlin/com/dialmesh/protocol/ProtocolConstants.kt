@@ -41,6 +41,9 @@ enum class PacketType(
     RELAY_STATUS(0x0D, isRelayable = false),
     KEEPALIVE(0x0E, isRelayable = false),
     ERROR(0x0F, isRelayable = false),
+    TEXT_MESSAGE(0x10, isRelayable = true),
+    MESSAGE_ACK(0x11, isRelayable = true),
+    MESSAGE_KEY_EXCHANGE(0x12, isRelayable = true),
     ;
 
     companion object {

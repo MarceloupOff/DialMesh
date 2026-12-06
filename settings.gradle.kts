@@ -27,5 +27,6 @@ include(
     ":routing",
     ":relay",
     ":call",
+    ":messaging",
     ":app",
 )

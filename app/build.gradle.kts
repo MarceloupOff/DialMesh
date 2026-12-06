@@ -13,8 +13,8 @@ android {
         applicationId = "com.dialmesh.app"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 4
-        versionName = "3.0.0"
+        versionCode = 5
+        versionName = "3.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -77,6 +77,7 @@ dependencies {
     implementation(project(":routing"))
     implementation(project(":relay"))
     implementation(project(":call"))
+    implementation(project(":messaging"))
 
     val composeBom = platform(libs.androidx.compose.bom)
     implementation(composeBom)

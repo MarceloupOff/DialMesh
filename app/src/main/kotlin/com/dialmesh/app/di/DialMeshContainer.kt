@@ -42,6 +42,9 @@ import com.dialmesh.call.DialMeshServiceRuntimeBridge
 import com.dialmesh.codec.VoiceCodecFactory
 import com.dialmesh.diagnostics.DiagnosticsCollector
 import com.dialmesh.diagnostics.InMemoryLogger
+import com.dialmesh.messaging.InMemoryMessageStore
+import com.dialmesh.messaging.MessagingEngine
+import com.dialmesh.messaging.SqliteMessageStore
 import com.dialmesh.relay.AndroidRelayBatteryMonitor
 import com.dialmesh.relay.BatteryStatusSnapshot
 import com.dialmesh.relay.RelayBatteryMonitor
@@ -94,6 +97,7 @@ class DialMeshContainer(
     val audioPlaybackEngine: AudioPlaybackEngine,
     val soundPolicy: SoundNotificationPolicy,
     val callController: CallController,
+    val messagingEngine: MessagingEngine,
     private val appContextForService: Context? = null,
 ) : Closeable {
 
@@ -216,6 +220,7 @@ class DialMeshContainer(
     override fun close() {
         appScope.cancel()
         DialMeshServiceRuntimeBridge.clear()
+        runCatching { messagingEngine.close() }
         runCatching { callController.close() }
         runCatching { audioCaptureEngine.close() }
         runCatching { audioPlaybackEngine.close() }
@@ -332,6 +337,17 @@ class DialMeshContainer(
                 logger = logger,
             )
 
+            val messagingEngine = MessagingEngine(
+                securityManager = securityManager,
+                trustedPeerStore = trustedStore,
+                settingsRepository = settingsRepo,
+                connectionManager = connectionManager,
+                meshRouter = meshRouter,
+                store = SqliteMessageStore(context = appCtx, logger = logger),
+                isVoiceCallActive = { callController.uiState.value.phase != com.dialmesh.call.CallPhase.IDLE },
+                logger = logger,
+            )
+
             DialMeshServiceRuntimeBridge.register(
                 callController = callController,
                 relayEngine = relayEngine,
@@ -357,6 +373,7 @@ class DialMeshContainer(
                 audioPlaybackEngine = playbackEngine,
                 soundPolicy = soundPolicy,
                 callController = callController,
+                messagingEngine = messagingEngine,
                 appContextForService = appCtx,
             )
         }
@@ -508,6 +525,17 @@ class DialMeshContainer(
                 logger = logger,
             )
 
+            val messagingEngine = MessagingEngine(
+                securityManager = securityManager,
+                trustedPeerStore = trustedStore,
+                settingsRepository = settingsRepo,
+                connectionManager = connectionManager,
+                meshRouter = meshRouter,
+                store = InMemoryMessageStore(),
+                isVoiceCallActive = { callController.uiState.value.phase != com.dialmesh.call.CallPhase.IDLE },
+                logger = logger,
+            )
+
             return DialMeshContainer(
                 logger = logger,
                 diagnostics = diagnostics,
@@ -527,6 +555,7 @@ class DialMeshContainer(
                 audioPlaybackEngine = playbackEngine,
                 soundPolicy = soundPolicy,
                 callController = callController,
+                messagingEngine = messagingEngine,
                 appContextForService = null,
             )
         }

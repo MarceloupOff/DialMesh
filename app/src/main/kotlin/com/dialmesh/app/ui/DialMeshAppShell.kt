@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.MonitorHeart
@@ -58,6 +59,7 @@ import com.dialmesh.app.ui.screens.DevicesScreen
 import com.dialmesh.app.ui.screens.DiagnosticsScreen
 import com.dialmesh.app.ui.screens.HomeScreen
 import com.dialmesh.app.ui.screens.IncomingCallGlobalBanner
+import com.dialmesh.app.ui.screens.MessagesScreen
 import com.dialmesh.app.ui.screens.RelayScreen
 import com.dialmesh.app.ui.screens.RenamePeerAliasDialog
 import com.dialmesh.app.ui.screens.SafetyNumberVerificationDialog
@@ -133,6 +135,21 @@ fun DialMeshAppShell(
     onRemoveTrustedPeer: (String) -> Unit,
     onUpdatePersistentNotifications: (Boolean) -> Unit,
     onUpdateVerboseDiagnostics: (Boolean) -> Unit,
+    onUpdateMessagingReadReceipts: (Boolean) -> Unit = {},
+    onUpdateRelayStoreAndForward: (Boolean) -> Unit = {},
+    onUpdateRelayMessageRetentionMinutes: (Int) -> Unit = {},
+    onOpenConversationById: (String) -> Unit = {},
+    onOpenConversationWithPeer: (PeerListItemUi) -> Unit = {},
+    onCloseActiveConversation: () -> Unit = {},
+    onSendTextMessage: (String, String) -> Unit = { _, _ -> },
+    onRetryTextMessage: (String) -> Unit = {},
+    onDeleteTextMessage: (String) -> Unit = {},
+    onDeleteConversation: (String) -> Unit = {},
+    onToggleConversationFavorite: (String, Boolean) -> Unit = { _, _ -> },
+    onOpenNewConversationPicker: () -> Unit = {},
+    onDismissNewConversationPicker: () -> Unit = {},
+    onOpenConversationInfo: () -> Unit = {},
+    onDismissConversationInfo: () -> Unit = {},
     onResetDefaults: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -143,13 +160,17 @@ fun DialMeshAppShell(
     BackHandler(
         enabled = state.currentScreen != DialMeshScreen.HOME ||
             state.safetyDialog != null ||
-            state.renamePeerDialog != null,
+            state.renamePeerDialog != null ||
+            state.showNewConversationPicker ||
+            state.showConversationInfo ||
+            state.activeConversationIdHex != null,
     ) {
         onNavigateBack()
     }
 
     val navTabs = listOf(
         Triple(DialMeshScreen.HOME, Icons.Rounded.Dashboard, "Accueil"),
+        Triple(DialMeshScreen.MESSAGES, Icons.Rounded.ChatBubbleOutline, "Messages"),
         Triple(DialMeshScreen.DEVICES, Icons.Rounded.Hub, "Appareils"),
         Triple(DialMeshScreen.CALL, Icons.Rounded.Call, "Appels"),
         Triple(DialMeshScreen.RELAY, Icons.Rounded.Router, "Relais"),
@@ -195,6 +216,7 @@ fun DialMeshAppShell(
                                         BadgedBox(
                                             badge = {
                                                 val showBadge = (screen == DialMeshScreen.CALL && state.callUi.isCallActiveOrPending) ||
+                                                    (screen == DialMeshScreen.MESSAGES && state.messagingSnapshot.totalUnreadCount > 0) ||
                                                     (screen == DialMeshScreen.RELAY && state.relayState.userConsentEnabled)
                                                 if (showBadge) {
                                                     Badge(containerColor = AmoledPalette.TextPrimary)
@@ -315,6 +337,23 @@ fun DialMeshAppShell(
                                         onNavigateToDiagnostics = { onNavigate(DialMeshScreen.DIAGNOSTICS) },
                                     )
 
+                                    DialMeshScreen.MESSAGES -> MessagesScreen(
+                                        state = state,
+                                        onOpenConversationById = onOpenConversationById,
+                                        onOpenConversationWithPeer = onOpenConversationWithPeer,
+                                        onCloseActiveConversation = onCloseActiveConversation,
+                                        onSendTextMessage = onSendTextMessage,
+                                        onRetryMessage = onRetryTextMessage,
+                                        onDeleteMessage = onDeleteTextMessage,
+                                        onDeleteConversation = onDeleteConversation,
+                                        onToggleFavorite = onToggleConversationFavorite,
+                                        onOpenNewPicker = onOpenNewConversationPicker,
+                                        onDismissNewPicker = onDismissNewConversationPicker,
+                                        onOpenConversationInfo = onOpenConversationInfo,
+                                        onDismissConversationInfo = onDismissConversationInfo,
+                                        onStartDiscovery = onStartDiscovery,
+                                    )
+
                                     DialMeshScreen.DEVICES -> DevicesScreen(
                                         state = state,
                                         onStartDiscovery = onStartDiscovery,
@@ -384,6 +423,9 @@ fun DialMeshAppShell(
                                         onRemoveTrustedPeer = onRemoveTrustedPeer,
                                         onUpdatePersistentNotifications = onUpdatePersistentNotifications,
                                         onUpdateVerboseDiagnostics = onUpdateVerboseDiagnostics,
+                                        onUpdateMessagingReadReceipts = onUpdateMessagingReadReceipts,
+                                        onUpdateRelayStoreAndForward = onUpdateRelayStoreAndForward,
+                                        onUpdateRelayMessageRetentionMinutes = onUpdateRelayMessageRetentionMinutes,
                                         onNavigateToDiagnostics = { onNavigate(DialMeshScreen.DIAGNOSTICS) },
                                         onResetDefaults = onResetDefaults,
                                     )

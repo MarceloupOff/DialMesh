@@ -81,6 +81,18 @@ interface SettingsRepository {
     suspend fun updateVerboseDiagnosticsEnabled(enabled: Boolean) =
         updateSettings { it.copy(verboseDiagnosticsEnabled = enabled) }
 
+    suspend fun updateMessagingReadReceiptsEnabled(enabled: Boolean) =
+        updateSettings { it.copy(messagingReadReceiptsEnabled = enabled) }
+
+    suspend fun updateRelayStoreAndForwardEnabled(enabled: Boolean) =
+        updateSettings { it.copy(relayStoreAndForwardEnabled = enabled) }
+
+    suspend fun updateRelayMessageRetentionMinutes(minutes: Int) =
+        updateSettings { it.copy(relayMessageRetentionMinutes = minutes) }
+
+    suspend fun updateMaxQueuedMessages(maxQueued: Int) =
+        updateSettings { it.copy(maxQueuedMessages = maxQueued) }
+
     suspend fun resetToDefaults() =
         updateSettings { DialMeshSettings() }
 }
@@ -165,6 +177,10 @@ class DataStoreSettingsRepository(
             prefs[KEY_PRIVACY_POLICY] = updated.privacyPolicy.name
             prefs[KEY_PERSISTENT_NOTIFICATIONS] = updated.persistentNotificationsEnabled
             prefs[KEY_VERBOSE_DIAGNOSTICS] = updated.verboseDiagnosticsEnabled
+            prefs[KEY_MESSAGING_READ_RECEIPTS] = updated.messagingReadReceiptsEnabled
+            prefs[KEY_RELAY_STORE_AND_FORWARD] = updated.relayStoreAndForwardEnabled
+            prefs[KEY_RELAY_MESSAGE_RETENTION_MIN] = updated.relayMessageRetentionMinutes
+            prefs[KEY_MAX_QUEUED_MESSAGES] = updated.maxQueuedMessages
             updatedResult = updated
         }
         _settings.value = updatedResult
@@ -190,6 +206,10 @@ class DataStoreSettingsRepository(
         privacyPolicy = PrivacyAuthPolicy.fromNameOrDefault(this[KEY_PRIVACY_POLICY]),
         persistentNotificationsEnabled = this[KEY_PERSISTENT_NOTIFICATIONS] ?: true,
         verboseDiagnosticsEnabled = this[KEY_VERBOSE_DIAGNOSTICS] ?: false,
+        messagingReadReceiptsEnabled = this[KEY_MESSAGING_READ_RECEIPTS] ?: true,
+        relayStoreAndForwardEnabled = this[KEY_RELAY_STORE_AND_FORWARD] ?: false,
+        relayMessageRetentionMinutes = this[KEY_RELAY_MESSAGE_RETENTION_MIN] ?: DialMeshSettings.DEFAULT_RELAY_RETENTION_MINUTES,
+        maxQueuedMessages = this[KEY_MAX_QUEUED_MESSAGES] ?: DialMeshSettings.DEFAULT_MAX_QUEUED_MESSAGES,
     ).normalized()
 
     companion object {
@@ -210,6 +230,10 @@ class DataStoreSettingsRepository(
         private val KEY_PRIVACY_POLICY = stringPreferencesKey("privacy_policy")
         private val KEY_PERSISTENT_NOTIFICATIONS = booleanPreferencesKey("persistent_notifications_enabled")
         private val KEY_VERBOSE_DIAGNOSTICS = booleanPreferencesKey("verbose_diagnostics_enabled")
+        private val KEY_MESSAGING_READ_RECEIPTS = booleanPreferencesKey("messaging_read_receipts_enabled")
+        private val KEY_RELAY_STORE_AND_FORWARD = booleanPreferencesKey("relay_store_and_forward_enabled")
+        private val KEY_RELAY_MESSAGE_RETENTION_MIN = intPreferencesKey("relay_message_retention_minutes")
+        private val KEY_MAX_QUEUED_MESSAGES = intPreferencesKey("max_queued_messages")
 
         private val storeCache = ConcurrentHashMap<String, DataStore<Preferences>>()
 

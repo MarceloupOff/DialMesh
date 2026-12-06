@@ -9,6 +9,7 @@ import com.dialmesh.bluetooth.BluetoothDeviceMode
 import com.dialmesh.bluetooth.BluetoothTransportManagerState
 import com.dialmesh.diagnostics.DiagnosticsSnapshot
 import com.dialmesh.diagnostics.LogEntry
+import com.dialmesh.messaging.MessagingSnapshot
 import com.dialmesh.relay.RelayState
 import com.dialmesh.security.SecurityLevel
 import com.dialmesh.storage.AnimationIntensity
@@ -31,6 +32,7 @@ enum class DialMeshScreen(
     val isPrimaryTab: Boolean = true,
 ) {
     HOME("home", "Accueil", "Accueil", true),
+    MESSAGES("messages", "Messages", "Messages", true),
     DEVICES("devices", "Appareils", "Appareils", true),
     CALL("call", "Appels", "Appels", true),
     RELAY("relay", "Relais", "Relais", true),
@@ -190,6 +192,10 @@ data class AppUiState(
     val connectionHistory: List<ConnectionHistoryEntry> = emptyList(),
     val selectedDialTargetKey: String? = null,
     val callUi: CallScreenUiState = CallScreenUiState(),
+    val messagingSnapshot: MessagingSnapshot = MessagingSnapshot(),
+    val activeConversationIdHex: String? = null,
+    val showNewConversationPicker: Boolean = false,
+    val showConversationInfo: Boolean = false,
     val relayState: RelayState = RelayState(),
     val diagnosticsSnapshot: DiagnosticsSnapshot = DiagnosticsSnapshot(),
     val diagnosticTestResults: Map<DiagnosticTestType, DiagnosticTestResult> = emptyMap(),

@@ -96,8 +96,8 @@ class AppModuleTest {
             assertTrue("Haptic feedback defaults to enabled", vm.uiState.value.settings.hapticFeedbackEnabled)
             assertFalse("No simulated call active at startup", vm.uiState.value.callUi.isCallActiveOrPending)
             assertTrue(vm.uiState.value.localNodeIdHex.length == 32)
-            assertEquals(7, DialMeshScreen.entries.size)
-            assertEquals(6, DialMeshScreen.entries.count { it.isPrimaryTab })
+            assertEquals(8, DialMeshScreen.entries.size)
+            assertEquals(7, DialMeshScreen.entries.count { it.isPrimaryTab })
 
             for (screen in DialMeshScreen.entries) {
                 vm.navigateTo(screen)
@@ -215,6 +215,8 @@ class AppModuleTest {
             val results = vm.uiState.value.diagnosticTestResults
             assertEquals(DiagnosticTestStatus.PASSED, results[DiagnosticTestType.CRYPTOGRAPHY]?.status)
             assertEquals(DiagnosticTestStatus.PASSED, results[DiagnosticTestType.ROUTING]?.status)
+            assertEquals(DiagnosticTestStatus.PASSED, results[DiagnosticTestType.MESSAGING_CRYPTO]?.status)
+            assertEquals(DiagnosticTestStatus.PASSED, results[DiagnosticTestType.MESSAGING_STORAGE_QUEUE]?.status)
             assertEquals(DiagnosticTestStatus.PASSED, results[DiagnosticTestType.BLUETOOTH_AVAILABILITY]?.status)
             assertEquals(DiagnosticTestStatus.PASSED, results[DiagnosticTestType.DISCOVERY]?.status)
             // Zero peers connected -> CONNECTION self-test MUST honestly report NOT_TESTED (never fake PASSED)

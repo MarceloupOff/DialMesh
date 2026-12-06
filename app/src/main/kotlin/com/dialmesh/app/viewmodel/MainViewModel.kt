@@ -28,6 +28,7 @@ import com.dialmesh.bluetooth.PeerLinkState
 import com.dialmesh.call.CallPhase
 import com.dialmesh.call.CallUiState
 import com.dialmesh.diagnostics.LogSanitizer
+import com.dialmesh.messaging.MessagingSnapshot
 import com.dialmesh.protocol.NodeId
 import com.dialmesh.routing.RoutingTableSnapshot
 import com.dialmesh.security.PeerTrustVerifier
@@ -62,6 +63,9 @@ class MainViewModel(
         val permissions: RuntimePermissionsUiState = RuntimePermissionsUiState(),
         val safetyDialog: SafetyVerificationDialogState? = null,
         val renamePeerDialog: RenamePeerDialogState? = null,
+        val activeConversationIdHex: String? = null,
+        val showNewConversationPicker: Boolean = false,
+        val showConversationInfo: Boolean = false,
         val bannerMessage: String? = null,
         val diagnosticResults: Map<DiagnosticTestType, DiagnosticTestResult> = emptyMap(),
         val isRunningDiagnostics: Boolean = false,
@@ -115,7 +119,8 @@ class MainViewModel(
         networkBundleFlow,
         profileBundleFlow,
         systemBundleFlow,
-    ) { local, net, prof, sys ->
+        container.messagingEngine.snapshot,
+    ) { local, net, prof, sys, msgSnap ->
         val peerItems = mergePeers(
             btState = net.btState,
             tmState = net.tmState,
@@ -151,6 +156,10 @@ class MainViewModel(
             connectionHistory = prof.history,
             selectedDialTargetKey = local.selectedDialKey ?: peerItems.firstOrNull()?.key,
             callUi = mappedCall,
+            messagingSnapshot = msgSnap,
+            activeConversationIdHex = local.activeConversationIdHex,
+            showNewConversationPicker = local.showNewConversationPicker,
+            showConversationInfo = local.showConversationInfo,
             relayState = net.relayState,
             diagnosticsSnapshot = sys.diagnostics,
             diagnosticTestResults = local.diagnosticResults,
@@ -207,6 +216,18 @@ class MainViewModel(
         }
         if (slice.safetyDialog != null) {
             dismissSafetyDialog()
+            return true
+        }
+        if (slice.showConversationInfo) {
+            dismissConversationInfo()
+            return true
+        }
+        if (slice.showNewConversationPicker) {
+            dismissNewConversationPicker()
+            return true
+        }
+        if (slice.currentScreen == DialMeshScreen.MESSAGES && slice.activeConversationIdHex != null) {
+            closeActiveConversation()
             return true
         }
         if (!slice.currentScreen.isPrimaryTab) {
@@ -646,6 +667,160 @@ class MainViewModel(
     fun updateVerboseDiagnosticsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             container.settingsRepository.updateVerboseDiagnosticsEnabled(enabled)
+        }
+    }
+
+    fun updateMessagingReadReceiptsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsRepository.updateMessagingReadReceiptsEnabled(enabled)
+        }
+    }
+
+    fun updateRelayStoreAndForwardEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsRepository.updateRelayStoreAndForwardEnabled(enabled)
+            postBanner(
+                if (enabled) "Relais différé (Store-and-Forward) activé (enveloppes E2EE opaques)."
+                else "Relais différé désactivé.",
+            )
+        }
+    }
+
+    fun updateRelayMessageRetentionMinutes(minutes: Int) {
+        viewModelScope.launch {
+            container.settingsRepository.updateRelayMessageRetentionMinutes(minutes)
+            postBanner("Rétention relais différé : $minutes min.")
+        }
+    }
+
+    fun updateMaxQueuedMessages(maxQueued: Int) {
+        viewModelScope.launch {
+            container.settingsRepository.updateMaxQueuedMessages(maxQueued)
+        }
+    }
+
+    // ---- DialMesh 3.1 Messaging Actions ----
+
+    fun openNewConversationPicker() {
+        navSlice.value = navSlice.value.copy(showNewConversationPicker = true)
+    }
+
+    fun dismissNewConversationPicker() {
+        navSlice.value = navSlice.value.copy(showNewConversationPicker = false)
+    }
+
+    fun openConversationInfo() {
+        navSlice.value = navSlice.value.copy(showConversationInfo = true)
+    }
+
+    fun dismissConversationInfo() {
+        navSlice.value = navSlice.value.copy(showConversationInfo = false)
+    }
+
+    fun openConversationWithPeer(peer: PeerListItemUi) {
+        val nodeHex = peer.nodeIdHex
+        if (nodeHex.isNullOrBlank()) {
+            val addr = peer.bluetoothAddress
+            if (addr.isNullOrBlank()) {
+                postBanner("Connectez d'abord cet appareil en RFCOMM pour échanger sa clé E2EE.")
+                return
+            }
+            val autoReconnect = container.settingsRepository.settings.value.autoReconnectEnabled
+            viewModelScope.launch {
+                postBanner("Connexion RFCOMM avec ${peer.displayName} pour ouvrir la messagerie…")
+                container.connectionManager.connectToAddress(addr, enableAutoReconnect = autoReconnect).fold(
+                    onSuccess = { info ->
+                        val conv = container.messagingEngine.openConversation(
+                            peerNodeIdHex = info.nodeId.toHex(),
+                            peerDisplayName = peer.displayName,
+                            peerBluetoothAddress = info.bluetoothAddress,
+                        )
+                        navSlice.value = navSlice.value.copy(
+                            currentScreen = DialMeshScreen.MESSAGES,
+                            activeConversationIdHex = conv.conversationIdHex,
+                            showNewConversationPicker = false,
+                        )
+                    },
+                    onFailure = { err ->
+                        postBanner("Connexion RFCOMM impossible : ${err.message ?: "appareil hors de portée"}")
+                    },
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            val conv = container.messagingEngine.openConversation(
+                peerNodeIdHex = nodeHex,
+                peerDisplayName = peer.displayName,
+                peerBluetoothAddress = peer.bluetoothAddress,
+            )
+            navSlice.value = navSlice.value.copy(
+                currentScreen = DialMeshScreen.MESSAGES,
+                activeConversationIdHex = conv.conversationIdHex,
+                showNewConversationPicker = false,
+            )
+            container.messagingEngine.markConversationRead(conv.conversationIdHex)
+        }
+    }
+
+    fun openConversationById(conversationIdHex: String) {
+        navSlice.value = navSlice.value.copy(
+            currentScreen = DialMeshScreen.MESSAGES,
+            activeConversationIdHex = conversationIdHex,
+            showNewConversationPicker = false,
+            showConversationInfo = false,
+        )
+        viewModelScope.launch {
+            container.messagingEngine.markConversationRead(conversationIdHex)
+        }
+    }
+
+    fun closeActiveConversation() {
+        navSlice.value = navSlice.value.copy(
+            activeConversationIdHex = null,
+            showConversationInfo = false,
+        )
+    }
+
+    fun sendTextMessage(conversationIdHex: String, text: String) {
+        viewModelScope.launch {
+            val res = container.messagingEngine.sendTextMessage(conversationIdHex, text)
+            res.onFailure { err ->
+                postBanner(err.message ?: "Impossible d'envoyer le message.")
+            }
+        }
+    }
+
+    fun retryTextMessage(messageIdHex: String) {
+        viewModelScope.launch {
+            val ok = container.messagingEngine.retryMessage(messageIdHex)
+            postBanner(if (ok) "Nouvelle tentative d'envoi RFCOMM lancée." else "En attente de reconnexion RFCOMM.")
+        }
+    }
+
+    fun deleteTextMessage(messageIdHex: String) {
+        viewModelScope.launch {
+            container.messagingEngine.deleteMessage(messageIdHex)
+            postBanner("Message supprimé localement.")
+        }
+    }
+
+    fun deleteConversation(conversationIdHex: String) {
+        viewModelScope.launch {
+            container.messagingEngine.deleteConversation(conversationIdHex)
+            if (navSlice.value.activeConversationIdHex == conversationIdHex) {
+                navSlice.value = navSlice.value.copy(
+                    activeConversationIdHex = null,
+                    showConversationInfo = false,
+                )
+            }
+            postBanner("Conversation supprimée localement.")
+        }
+    }
+
+    fun toggleConversationFavorite(conversationIdHex: String, favorite: Boolean) {
+        viewModelScope.launch {
+            container.messagingEngine.toggleConversationFavorite(conversationIdHex, favorite)
         }
     }
 

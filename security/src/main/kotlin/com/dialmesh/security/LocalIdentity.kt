@@ -55,6 +55,15 @@ class LocalIdentity internal constructor(
         return CryptoPrimitives.ed25519Sign(signingPrivateSeed, message)
     }
 
+    /**
+     * Computes an RFC 7748 X25519 shared secret between this node's static DH private key
+     * and a sender's fresh ephemeral X25519 public key (used for asynchronous E2EE messaging).
+     */
+    fun computeStaticDhSharedSecret(peerEphemeralPublicKey: ByteArray): ByteArray {
+        check(!destroyed) { "LocalIdentity has been destroyed" }
+        return CryptoPrimitives.x25519SharedSecret(staticDhPrivateKey, peerEphemeralPublicKey)
+    }
+
     /** Signs a domain-separated route announcement payload so peers can verify origin authenticity. */
     fun signRouteAnnouncement(routePayloadBytes: ByteArray): ByteArray {
         check(!destroyed) { "LocalIdentity has been destroyed" }

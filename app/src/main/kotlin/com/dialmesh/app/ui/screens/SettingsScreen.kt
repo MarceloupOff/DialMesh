@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MonitorHeart
@@ -78,6 +79,9 @@ fun SettingsScreen(
     onRemoveTrustedPeer: (String) -> Unit,
     onUpdatePersistentNotifications: (Boolean) -> Unit,
     onUpdateVerboseDiagnostics: (Boolean) -> Unit,
+    onUpdateMessagingReadReceipts: (Boolean) -> Unit = {},
+    onUpdateRelayStoreAndForward: (Boolean) -> Unit = {},
+    onUpdateRelayMessageRetentionMinutes: (Int) -> Unit = {},
     onNavigateToDiagnostics: () -> Unit,
     onResetDefaults: () -> Unit,
 ) {
@@ -371,7 +375,46 @@ fun SettingsScreen(
             }
         }
 
-        // 9. About DialMesh 3.0
+        // 8b. Messaging & Store-and-Forward (DialMesh 3.1)
+        item(key = "settings_messaging") {
+            ModernSectionCard(
+                title = "Messagerie & Relais différé",
+                subtitle = "Bluetooth Classic RFCOMM uniquement • Chiffrement E2EE",
+                icon = Icons.Rounded.ChatBubbleOutline,
+            ) {
+                SettingToggleRow(
+                    title = "Accusés de lecture (Lu)",
+                    subtitle = "Envoie un accusé signé Ed25519 lorsque vous ouvrez une conversation.",
+                    checked = settings.messagingReadReceiptsEnabled,
+                    onCheckedChange = onUpdateMessagingReadReceipts,
+                )
+                SettingToggleRow(
+                    title = "Relais différé (Store-and-Forward)",
+                    subtitle = "Requiert le Mode Relais actif. Conserve temporairement des enveloppes E2EE opaques sans jamais les déchiffrer.",
+                    checked = settings.relayStoreAndForwardEnabled,
+                    onCheckedChange = onUpdateRelayStoreAndForward,
+                )
+                Text(
+                    text = "Durée maximale de conservation relais : ${settings.relayMessageRetentionMinutes} min",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AmoledPalette.TextLight,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(15 to "15 min", 60 to "1 h", 360 to "6 h", 1440 to "24 h").forEach { (mins, label) ->
+                        MonochromeFilterChip(
+                            selected = settings.relayMessageRetentionMinutes == mins,
+                            label = label,
+                            onClick = { onUpdateRelayMessageRetentionMinutes(mins) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 9. About DialMesh 3.1
         item(key = "settings_about") {
             ModernSectionCard(
                 title = "À propos de DialMesh",
@@ -379,7 +422,7 @@ fun SettingsScreen(
                 icon = Icons.Rounded.Info,
             ) {
                 Text(
-                    text = "Communication vocale autonome 100 % hors ligne sur Bluetooth Classic RFCOMM, découverte/signalisation BLE GATT, audio Opus 1.5.2 natif (16 Ko), chiffrement de bout en bout Ed25519 / X25519 / ChaCha20-Poly1305 et routage Mesh applicatif.\nZéro Internet • Zéro serveur • Zéro localisation.",
+                    text = "Communication vocale et messagerie texte autonomes 100 % hors ligne sur Bluetooth Classic RFCOMM, découverte/signalisation BLE GATT, audio Opus 1.5.2 natif (16 Ko), chiffrement de bout en bout Ed25519 / X25519 / ChaCha20-Poly1305 et relais applicatif opt-in.\nZéro Internet • Zéro serveur • Zéro localisation.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )
