@@ -6,13 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.dialmesh.bluetooth.BluetoothConnectionConfig
 import com.dialmesh.bluetooth.BluetoothConnectionManager
 import com.dialmesh.bluetooth.SimulatedRfcommNetwork
-import com.dialmesh.diagnostics.DiagnosticsCollector
 import com.dialmesh.diagnostics.InMemoryLogger
 import com.dialmesh.protocol.NodeId
-import com.dialmesh.protocol.PacketFlags
-import com.dialmesh.protocol.PacketType
-import com.dialmesh.protocol.WirePacket
-import com.dialmesh.routing.MeshRouter
 import com.dialmesh.security.DialMeshSecurityManager
 import com.dialmesh.security.SoftwareMasterKeyWrapper
 import com.dialmesh.storage.DialMeshSettings
@@ -43,7 +38,6 @@ class MessagingModuleTest {
         val isVoiceActive: AtomicBoolean = AtomicBoolean(false),
     ) : AutoCloseable {
         val logger = InMemoryLogger(maxEntries = 500)
-        val diagnostics = DiagnosticsCollector(logger = logger)
         val settings = InMemorySettingsRepository(DialMeshSettings(displayName = displayName))
         val trustedPeers = InMemoryTrustedPeerStore()
         val keyBlobs = InMemoryKeyBlobStore()
@@ -61,12 +55,6 @@ class MessagingModuleTest {
             transport = transport,
             config = BluetoothConnectionConfig(),
             logger = logger,
-            diagnostics = diagnostics,
-        )
-        val router = MeshRouter(
-            localNodeId = localNodeId,
-            connectionManager = connectionManager,
-            logger = logger,
         )
         val store = InMemoryMessageStore()
         val messaging = MessagingEngine(
@@ -74,7 +62,6 @@ class MessagingModuleTest {
             trustedPeerStore = trustedPeers,
             settingsRepository = settings,
             connectionManager = connectionManager,
-            meshRouter = router,
             store = store,
             isVoiceCallActive = { isVoiceActive.get() },
             logger = logger,
@@ -82,7 +69,6 @@ class MessagingModuleTest {
 
         override fun close() {
             messaging.close()
-            router.close()
             connectionManager.close()
             security.close()
         }
@@ -287,125 +273,50 @@ class MessagingModuleTest {
     }
 
     @Test
-    fun optInStoreAndForwardRelayForwardsOpaqueEnvelopeOnlyWhenConsented() = runBlocking {
-        val network = SimulatedRfcommNetwork()
-        TestNode(network, "AA:BB:CC:33:00:01", "Alice").use { alice ->
-            TestNode(network, "AA:BB:CC:33:00:02", "Relay-B").use { relayB ->
-                TestNode(network, "AA:BB:CC:33:00:03", "Charlie").use { charlie ->
-                    assertTrue(relayB.connectionManager.startServer())
-                    assertTrue(charlie.connectionManager.startServer())
-
-                    // Alice connects to Relay B
-                    assertTrue(alice.connectionManager.connectToAddress("AA:BB:CC:33:00:02").isSuccess)
-                    val charlieId = charlie.localNodeId
-                    val aliceId = alice.localNodeId
-
-                    // Encrypt E2EE envelope for Charlie (Relay B has NO key to decrypt!)
-                    val opaquePayload = MessageCrypto.encryptEnvelope(
-                        senderIdentity = alice.security.localIdentity,
-                        recipientNodeId = charlieId,
-                        recipientStaticDhPublicKey = charlie.security.localIdentity.staticDhPublicKeyBytes,
-                        plaintext = "Opaque pour le relais B",
-                    )
-                    val wirePacket = WirePacket.create(
-                        type = PacketType.TEXT_MESSAGE,
-                        origin = aliceId,
-                        destination = charlieId,
-                        sequenceNumber = 77L,
-                        payload = opaquePayload,
-                        ttl = 3,
-                        flags = PacketFlags.ENCRYPTED,
-                    )
-
-                    // 1. Default opt-out: Relay B MUST NOT spool
-                    assertFalse(relayB.settings.settings.value.relayModeEnabled)
-                    assertFalse(relayB.settings.settings.value.relayStoreAndForwardEnabled)
-                    assertTrue(alice.connectionManager.sendToNeighbor(relayB.localNodeId, wirePacket).isSuccess)
-                    delay(150L)
-                    assertEquals(0, relayB.messaging.snapshot.value.relaySpoolCount)
-
-                    // 2. Explicit user opt-in on Relay B -> spools opaque envelope while Charlie offline
-                    relayB.settings.updateRelayModeEnabled(true)
-                    relayB.settings.updateRelayStoreAndForwardEnabled(true)
-                    assertTrue(alice.connectionManager.sendToNeighbor(relayB.localNodeId, wirePacket).isSuccess)
-                    awaitCondition(
-                        label = "Relay B spools opaque envelope",
-                        diagnostics = { "relaySpoolCount=${relayB.messaging.snapshot.value.relaySpoolCount}" },
-                    ) { relayB.messaging.snapshot.value.relaySpoolCount == 1 }
-
-                    // 3. Relay B connects to Charlie -> automatically flushes opaque envelope -> Charlie decrypts!
-                    assertTrue(relayB.connectionManager.connectToAddress("AA:BB:CC:33:00:03").isSuccess)
-                    val aliceHex = aliceId.toHex()
-                    awaitCondition(
-                        label = "Charlie receives and decrypts relayed opaque envelope",
-                        diagnostics = {
-                            "relaySpoolCount=${relayB.messaging.snapshot.value.relaySpoolCount}, " +
-                                "charlieMsgs=${charlie.messaging.snapshot.value.messagesByConversation[aliceHex]?.size ?: 0}"
-                        },
-                    ) {
-                        charlie.messaging.snapshot.value.messagesByConversation[aliceHex]
-                            ?.any { it.bodyText == "Opaque pour le relais B" && it.isRelayed } == true
-                    }
-                    awaitCondition(
-                        label = "Relay B clears relay spool after forwarding",
-                        diagnostics = { "relaySpoolCount=${relayB.messaging.snapshot.value.relaySpoolCount}" },
-                    ) { relayB.messaging.snapshot.value.relaySpoolCount == 0 }
-                }
-            }
-        }
-    }
-
-    @Test
-    fun sqliteStorePersistsAcrossRestartsAndMigratesV1ToV2Cleanly() = runBlocking {
+    fun sqliteStorePersistsAcrossRestartsAndMigratesV2ToV3Cleanly() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dbName = "test_dialmesh_msg_mig_${System.nanoTime()}.db"
 
-        // 1. Create a v1 database manually and insert a v1 conversation & message
+        // 1. Create a v2 database manually (with legacy relay_spool table) and insert a conversation & message
         val dbFile = context.getDatabasePath(dbName)
         dbFile.parentFile?.mkdirs()
-        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { v1Db ->
-            DialMeshMessagingDbHelper.createV1Tables(v1Db)
-            v1Db.version = 1
-            v1Db.execSQL(
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { v2Db ->
+            DialMeshMessagingDbHelper.createV1Tables(v2Db)
+            DialMeshMessagingDbHelper.applyMigrationV1ToV2(v2Db)
+            v2Db.version = 2
+            v2Db.execSQL(
                 "INSERT INTO conversations(conversation_id, peer_display_name, is_favorite, unread_count, last_message_preview, last_message_at_ms, created_at_ms) " +
-                    "VALUES('0123456789abcdef0123456789abcdef', 'Peer-V1', 1, 0, 'Avant migration', 1000, 900)",
+                    "VALUES('0123456789abcdef0123456789abcdef', 'Peer-V2', 1, 0, 'Avant migration', 1000, 900)",
             )
-            v1Db.execSQL(
+            v2Db.execSQL(
                 "INSERT INTO messages(message_id, conversation_id, direction, body_text, sent_at_ms, expires_at_ms, status, retry_count, is_relayed) " +
                     "VALUES('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', '0123456789abcdef0123456789abcdef', 'OUTBOUND', 'Avant migration', 1000, 9999999999999, 'DELIVERED', 0, 0)",
             )
         }
 
-        // 2. Open SqliteMessageStore (schema v2) -> must run v1->v2 migration & preserve v1 rows!
+        // 2. Open SqliteMessageStore (schema v3) -> must drop relay_spool & preserve existing rows!
         val store1 = SqliteMessageStore(context, dbName)
         try {
             val loaded = store1.getMessage("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-            assertNotNull("V1 message must survive v1->v2 migration", loaded)
+            assertNotNull("V2 message must survive v2->v3 migration", loaded)
             assertEquals("Avant migration", loaded?.bodyText)
             assertTrue(store1.snapshot.value.conversations.first().isFavorite)
-
-            // Verify new v2 relay_spool table works & prunes expired entries
-            val stored = store1.storeRelayEnvelope(
-                RelaySpoolEnvelope(
-                    messageIdHex = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-                    originNodeIdHex = "11111111111111111111111111111111",
-                    destinationNodeIdHex = "22222222222222222222222222222222",
-                    encryptedPayload = byteArrayOf(1, 2, 3, 4),
-                    wireSequenceNumber = 1L,
-                    ttl = 2,
-                    storedAtEpochMs = 1_000L,
-                    expiresAtEpochMs = 2_000L,
-                ),
-            )
-            assertTrue(stored)
-            assertEquals(1, store1.snapshot.value.relaySpoolCount)
-            assertEquals(1, store1.pruneExpired(3_000L))
-            assertEquals(0, store1.snapshot.value.relaySpoolCount)
         } finally {
             store1.close()
         }
 
-        // 3. Reopen after close (simulated app restart) -> data still persisted!
+        // 3. Verify relay_spool table no longer exists and data is still persisted across restarts
+        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            assertEquals(3, db.version)
+            db.rawQuery(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='relay_spool'",
+                null,
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
+        }
+
         SqliteMessageStore(context, dbName).use { store2 ->
             val reloaded = store2.getMessage("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
             assertNotNull(reloaded)

@@ -1,12 +1,18 @@
 package com.dialmesh.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,10 +24,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
@@ -36,11 +44,16 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.model.PeerConnectivityBadge
@@ -54,22 +67,24 @@ import com.dialmesh.app.ui.components.MonochromeStatusBadge
 import com.dialmesh.app.ui.components.MonochromeTone
 import com.dialmesh.app.ui.components.PrimaryActionButton
 import com.dialmesh.app.ui.components.SecondaryActionButton
+import com.dialmesh.app.ui.components.SettingsOverflowMenuButton
 import com.dialmesh.app.ui.components.rememberHapticClick
 import com.dialmesh.app.ui.theme.AmoledPalette
 import com.dialmesh.app.ui.theme.DialMeshMotion
 import com.dialmesh.app.ui.theme.LocalReduceMotion
+import com.dialmesh.app.ui.theme.staggeredEntrance
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * DialMesh 3.0 Advanced AMOLED Devices & Bluetooth Scanner Screen (Section 6).
+ * DialMesh AMOLED Contacts & Bluetooth Discovery Screen.
  * Includes: Classic + BLE discovery, Favorites, Local renaming, Technical link info,
- * Connection history, 6-state differentiation, and direct access to Bluetooth Technologies.
+ * Connection history, direct Message/Call actions, and access to Bluetooth Technologies.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DevicesScreen(
+fun ContactsScreen(
     state: AppUiState,
     onStartDiscovery: () -> Unit,
     onStopDiscovery: () -> Unit,
@@ -80,10 +95,12 @@ fun DevicesScreen(
     onConnectRfcomm: (PeerListItemUi) -> Unit,
     onDisconnectRfcomm: (PeerListItemUi) -> Unit,
     onCallPeer: (PeerListItemUi) -> Unit,
+    onMessagePeer: (PeerListItemUi) -> Unit,
     onInspectSafety: (PeerListItemUi) -> Unit,
     onToggleFavorite: (PeerListItemUi) -> Unit,
     onRenamePeer: (PeerListItemUi) -> Unit,
     onClearHistory: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val scanning = state.isDiscoveringBluetooth || state.isBleScanning
     val visiblePeers = state.filteredPeers
@@ -93,7 +110,7 @@ fun DevicesScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "devices_header") {
+        item(key = "contacts_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -101,27 +118,24 @@ fun DevicesScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Appareils",
+                        text = "Contacts",
                         style = MaterialTheme.typography.headlineMedium,
                         color = AmoledPalette.TextPrimary,
                     )
                     Text(
-                        text = "Classic RFCOMM, BLE Dual Mode, favoris & historique",
+                        text = "Contacts à proximité, favoris et historique",
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
                 }
-                SecondaryActionButton(
-                    text = "Tech BT",
-                    onClick = onOpenBluetoothTech,
-                    icon = Icons.Rounded.Bluetooth,
-                )
+                SettingsOverflowMenuButton(onOpenSettings = onOpenSettings)
             }
         }
 
         // Bluetooth Scanner Card with circular monochrome radar
-        item(key = "devices_scanner_card") {
+        item(key = "contacts_scanner_card") {
             ModernSectionCard(
+                modifier = Modifier.staggeredEntrance(1),
                 borderColor = if (scanning) AmoledPalette.TextPrimary else AmoledPalette.SubtleBorder,
             ) {
                 Row(
@@ -135,13 +149,13 @@ fun DevicesScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = if (scanning) "Recherche Bluetooth active" else "Scanner en veille",
+                            text = if (scanning) "Recherche en cours" else "Recherche en veille",
                             style = MaterialTheme.typography.titleMedium,
                             color = AmoledPalette.TextPrimary,
                         )
                         Text(
                             text = if (scanning) {
-                                "Classic BR/EDR + BLE DialMesh en cours…"
+                                "Détection des contacts à proximité…"
                             } else {
                                 "${state.peers.size} connu(s) • ${state.connectedDirectCount} connecté(s)"
                             },
@@ -176,44 +190,62 @@ fun DevicesScreen(
             }
         }
 
-        // Filter Chips (Tous / Favoris / Connectés / Détectés)
-        item(key = "devices_filters") {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        // Single-line compact Liquid Glass filter pills (Tous / Favoris / Connectés / Détectés)
+        item(key = "contacts_filters") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .staggeredEntrance(2),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 PeerFilterTab.entries.forEach { tab ->
                     val selected = state.activePeerFilter == tab
-                    FilterChip(
-                        selected = selected,
-                        onClick = rememberHapticClick { onSelectFilter(tab) },
-                        label = { Text(tab.frenchLabel) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = AmoledPalette.TextPrimary,
-                            selectedLabelColor = AmoledPalette.PureBlack,
-                            containerColor = AmoledPalette.SecondarySurface,
-                            labelColor = AmoledPalette.TextLight,
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CircleShape)
+                            .clickable(onClick = rememberHapticClick { onSelectFilter(tab) }),
+                        shape = CircleShape,
+                        color = if (selected) AmoledPalette.AccentSubtle else AmoledPalette.CardBlack,
+                        border = BorderStroke(
+                            width = 0.85.dp,
+                            color = if (selected) AmoledPalette.GlassPillBorder else AmoledPalette.SubtleBorder,
                         ),
-                        border = BorderStroke(1.dp, if (selected) AmoledPalette.TextPrimary else AmoledPalette.SubtleBorder),
-                    )
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = tab.frenchLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
+                                color = if (selected) AmoledPalette.Accent else AmoledPalette.TextLight,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
 
         if (visiblePeers.isEmpty()) {
-            item(key = "devices_empty") {
+            item(key = "contacts_empty") {
                 ModernSectionCard(
                     title = when (state.activePeerFilter) {
                         PeerFilterTab.FAVORITES -> "Aucun favori enregistré"
                         PeerFilterTab.CONNECTED -> "Aucune connexion active"
-                        PeerFilterTab.DISCOVERED -> "Aucun appareil détecté lors du scan"
-                        PeerFilterTab.ALL -> "Aucun appareil disponible"
+                        PeerFilterTab.DISCOVERED -> "Aucun contact détecté lors du scan"
+                        PeerFilterTab.ALL -> "Aucun contact disponible"
                     },
-                    subtitle = "Portée directe Bluetooth ~10–30 m",
+                    subtitle = "Appuyez sur Rechercher pour trouver des contacts autour de vous",
                     icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
                 ) {
                     Text(
-                        text = "Seuls les appareils Bluetooth Classic, BLE ou Mesh réellement détectés ou associés sont affichés.",
+                        text = "Les contacts détectés ou associés à proximité apparaîtront ici.",
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
@@ -221,11 +253,12 @@ fun DevicesScreen(
             }
         } else {
             items(visiblePeers, key = { it.key }) { peer ->
-                PeerCard(
+                ContactCard(
                     peer = peer,
                     onConnect = { onConnectRfcomm(peer) },
                     onDisconnect = { onDisconnectRfcomm(peer) },
                     onCall = { onCallPeer(peer) },
+                    onMessage = { onMessagePeer(peer) },
                     onInspectSafety = { onInspectSafety(peer) },
                     onToggleFavorite = { onToggleFavorite(peer) },
                     onRename = { onRenamePeer(peer) },
@@ -235,10 +268,11 @@ fun DevicesScreen(
         }
 
         // Persisted Connection History Panel
-        item(key = "devices_history") {
+        item(key = "contacts_history") {
             ExpandableSectionCard(
-                title = "Historique des connexions (${state.connectionHistory.size})",
-                subtitle = "Événements RFCOMM réellement observés sur cet appareil",
+                modifier = Modifier.staggeredEntrance(3),
+                title = "Historique (${state.connectionHistory.size})",
+                subtitle = "Connexions récentes sur cet appareil",
                 icon = Icons.Rounded.History,
                 initiallyExpanded = false,
             ) {
@@ -257,19 +291,13 @@ fun DevicesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${item.peerName} • ${item.eventType.frenchLabel}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = AmoledPalette.TextPrimary,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = "${item.transportLabel} • ${item.detail}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AmoledPalette.TextSecondary,
-                                )
-                            }
+                            Text(
+                                text = "${item.peerName} • ${item.eventType.frenchLabel}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AmoledPalette.TextPrimary,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                            )
                             Text(
                                 text = formatShortTime(item.timestampMs),
                                 style = MaterialTheme.typography.labelSmall,
@@ -290,11 +318,12 @@ fun DevicesScreen(
 }
 
 @Composable
-private fun PeerCard(
+private fun ContactCard(
     peer: PeerListItemUi,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onCall: () -> Unit,
+    onMessage: () -> Unit,
     onInspectSafety: () -> Unit,
     onToggleFavorite: () -> Unit,
     onRename: () -> Unit,
@@ -335,26 +364,45 @@ private fun PeerCard(
                     color = AmoledPalette.TextPrimary,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Text(
-                    text = buildString {
-                        if (peer.customAlias != null) append("${peer.originalName} • ")
-                        peer.shortNodeId?.let { append("ID $it") }
-                        peer.bluetoothAddress?.let {
-                            if (isNotEmpty()) append(" • ")
-                            append(it)
-                        }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AmoledPalette.TextSecondary,
-                )
+                if (peer.customAlias != null) {
+                    Text(
+                        text = peer.originalName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmoledPalette.TextSecondary,
+                    )
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (peer.nodeIdHex != null) {
+                    IconButton(onClick = rememberHapticClick(onMessage)) {
+                        Icon(
+                            imageVector = Icons.Rounded.ChatBubbleOutline,
+                            contentDescription = "Envoyer un message",
+                            tint = AmoledPalette.TextSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                val favScale by animateFloatAsState(
+                    targetValue = if (peer.isFavorite && !reduceMotion) 1.18f else 1.0f,
+                    animationSpec = if (reduceMotion) {
+                        tween(1)
+                    } else {
+                        spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        )
+                    },
+                    label = "favStarScale",
+                )
                 IconButton(onClick = rememberHapticClick(onToggleFavorite)) {
                     Icon(
                         imageVector = if (peer.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = if (peer.isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
                         tint = if (peer.isFavorite) AmoledPalette.TextPrimary else AmoledPalette.TextSecondary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier
+                            .size(20.dp)
+                            .scale(favScale),
                     )
                 }
                 IconButton(onClick = rememberHapticClick(onRename)) {
@@ -375,35 +423,14 @@ private fun PeerCard(
         ) {
             ConnectingArcIndicator(isConnecting = isConnecting, size = 16.dp)
             MonochromeStatusBadge(label = peer.connectivity.frenchLabel, tone = badgeTone)
-            MonochromeStatusBadge(label = peer.deviceMode.frenchLabel, tone = MonochromeTone.MUTED_GRAY)
-            if (peer.isRelayCapable) {
-                MonochromeStatusBadge(label = "Relais", tone = MonochromeTone.OUTLINED_WHITE)
-            }
-        }
-
-        // Honest technical telemetry line (never fabricates signal quality when unavailable!)
-        val telemetry = buildString {
-            peer.routeSummary?.let { append(it) }
-            if (peer.rttMs != null) {
-                append(" • RTT ${peer.rttMs.toInt()} ms")
-            }
-            if (peer.packetLossPercent != null) {
-                append(" • Perte ${"%.1f".format(peer.packetLossPercent)}%")
-            }
-            if (peer.rssiDbm != null) {
-                append(" • RSSI ${peer.rssiDbm} dBm")
-            } else if (peer.rttMs == null) {
-                append(" • Qualité non mesurée")
-            }
             peer.lastConnectedEpochMs?.let { ts ->
-                append(" • Dernière co. ${formatShortTime(ts)}")
+                Text(
+                    text = "Vu à ${formatShortTime(ts)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AmoledPalette.TextSecondary,
+                )
             }
         }
-        Text(
-            text = telemetry,
-            style = MaterialTheme.typography.bodySmall,
-            color = AmoledPalette.TextSecondary,
-        )
 
         AnimatedContent(
             targetState = peer.connectivity,
@@ -411,7 +438,7 @@ private fun PeerCard(
                 fadeIn(tween(if (reduceMotion) 1 else DialMeshMotion.FAST_MS)) togetherWith
                     fadeOut(tween(if (reduceMotion) 1 else DialMeshMotion.FAST_MS))
             },
-            label = "peerActionsTransition",
+            label = "contactActionsTransition",
         ) { connectivity ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -432,18 +459,9 @@ private fun PeerCard(
                         )
                     }
 
-                    PeerConnectivityBadge.REACHABLE_VIA_RELAY -> {
-                        PrimaryActionButton(
-                            text = "Appeler via relais",
-                            onClick = onCall,
-                            icon = Icons.Rounded.Call,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
                     PeerConnectivityBadge.GATT_SIGNALING_ONLY -> {
                         SecondaryActionButton(
-                            text = "Voix indisponible (BLE)",
+                            text = "Appels indisponibles",
                             onClick = onCall,
                             enabled = false,
                             modifier = Modifier.weight(1f),
@@ -477,10 +495,8 @@ private fun PeerCard(
                         PrimaryActionButton(
                             text = if (peer.connectivity == PeerConnectivityBadge.DISCONNECTED) {
                                 "Reconnecter"
-                            } else if (peer.isVoiceCapable) {
-                                "Connecter"
                             } else {
-                                "GATT Signalisation"
+                                "Connecter"
                             },
                             onClick = onConnect,
                             icon = Icons.Rounded.Link,
@@ -497,7 +513,7 @@ private fun PeerCard(
                 }
                 if (peer.safetyFingerprint != null) {
                     SecondaryActionButton(
-                        text = "E2EE",
+                        text = "Sécurité",
                         onClick = onInspectSafety,
                         icon = Icons.Rounded.VerifiedUser,
                     )

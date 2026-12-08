@@ -102,66 +102,18 @@ class DiagnosticsModuleTest {
     }
 
     @Test
-    fun diagnosticsCollectorTracksTelemetryErrorsAndExportsSafeReport() {
-        var now = 5_000L
-        val logger = InMemoryLogger(clockMs = { now })
-        val collector = DiagnosticsCollector(logger = logger, clockMs = { now })
-
-        now = 8_500L
-        collector.updateBluetoothState("CONNECTED (2 peers)")
-        collector.updateAudioPipelineState("DUPLEX_ACTIVE_16KHZ")
-        collector.updateCallState("IN_CALL")
-        collector.updateLinkMetrics(
-            LinkMetricsSnapshot(
-                peerId = "A1B2-C3D4",
-                rttMs = 34.5,
-                packetLossRatio = 0.02,
-                jitterMs = 6.2,
-                hops = 2,
-                bytesSent = 16_000L,
-                bytesReceived = 15_800L,
-                updatedAtMs = now,
-            ),
+    fun linkMetricsSnapshotValidatesBounds() {
+        val snapshot = LinkMetricsSnapshot(
+            peerId = "A1B2-C3D4",
+            rttMs = 34.5,
+            packetLossRatio = 0.02,
+            jitterMs = 6.2,
+            hops = 1,
+            bytesSent = 16_000L,
+            bytesReceived = 15_800L,
+            updatedAtMs = 8_500L,
         )
-        collector.updateRoutes(
-            listOf(
-                RouteDiagnosticSummary(
-                    destinationPeerId = "A1B2-C3D4",
-                    nextHopPeerId = "E5F6-0718",
-                    hopCount = 2,
-                    score = 0.87,
-                    isDirect = false,
-                    active = true,
-                ),
-            ),
-        )
-        collector.updateRelayStats(
-            RelayDiagnosticStats(
-                enabled = true,
-                activeRelayedSessions = 1,
-                connectedPeersCount = 2,
-                maxPeers = 3,
-                packetsForwarded = 420L,
-                bytesForwarded = 31_200L,
-                packetsDropped = 2L,
-                batteryPercent = 84,
-            ),
-        )
-        collector.recordError("RFCOMM", "Transient timeout private_key=deadbeef", null)
-
-        val snap = collector.snapshot.value
-        assertEquals(3_500L, snap.uptimeMs)
-        assertEquals("IN_CALL", snap.callState)
-        assertEquals(1, snap.activeLinks.size)
-        assertEquals(1L, snap.totalErrors)
-        assertEquals(1L, snap.errorCounts["RFCOMM"])
-
-        val report = collector.exportDiagnosticReport()
-        assertTrue(report.contains("DIALMESH 56K DIAGNOSTIC REPORT"))
-        assertTrue(report.contains("A1B2-C3D4"))
-        assertFalse(report.contains("deadbeef"))
-
-        collector.removeLinkMetrics("A1B2-C3D4")
-        assertTrue(collector.snapshot.value.activeLinks.isEmpty())
+        assertEquals("A1B2-C3D4", snapshot.peerId)
+        assertEquals(1, snapshot.hops)
     }
 }

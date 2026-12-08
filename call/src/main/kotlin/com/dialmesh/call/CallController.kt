@@ -1,4 +1,4 @@
-package com.dialmesh.call
+﻿package com.dialmesh.call
 
 import com.dialmesh.audio.AdaptiveJitterBuffer
 import com.dialmesh.audio.AudioCaptureEngine
@@ -18,8 +18,6 @@ import com.dialmesh.codec.VoiceCodec
 import com.dialmesh.codec.VoiceCodecFactory
 import com.dialmesh.codec.VoiceQualityTier
 import com.dialmesh.diagnostics.DialMeshLogger
-import com.dialmesh.diagnostics.DiagnosticsCollector
-import com.dialmesh.diagnostics.LinkMetricsSnapshot
 import com.dialmesh.diagnostics.NoOpLogger
 import com.dialmesh.protocol.AudioFrameHeader
 import com.dialmesh.protocol.CallAcceptPayload
@@ -35,10 +33,6 @@ import com.dialmesh.protocol.PacketType
 import com.dialmesh.protocol.ProtocolConstants
 import com.dialmesh.protocol.SessionId
 import com.dialmesh.protocol.WirePacket
-import com.dialmesh.relay.RelayEngine
-import com.dialmesh.routing.MeshRouter
-import com.dialmesh.routing.RouteCandidate
-import com.dialmesh.routing.RouteChangeEvent
 import com.dialmesh.security.DialMeshSecurityManager
 import com.dialmesh.security.E2eeSessionCipher
 import com.dialmesh.security.HandshakeFailureReason
@@ -80,8 +74,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * End-to-End Voice Call Orchestrator & State Machine (`CallController`).
  *
  * Unifies:
- * - Bluetooth Classic RFCOMM peer links ([BluetoothConnectionManager]),
- * - Multi-hop loop-free routing ([MeshRouter]) & explicit opt-in transit relaying ([RelayEngine]),
+ * - Direct 1-hop Bluetooth Classic RFCOMM peer links ([BluetoothConnectionManager]),
  * - 3-step authenticated `X25519`/`Ed25519` handshake & `ChaCha20-Poly1305` E2EE ([DialMeshSecurityManager]),
  * - Real-time 20 ms `Opus 1.5.2` encoding, in-band FEC, PLC & AIMD bitrate control ([VoiceCodec], [AdaptiveBitrateController]),
  * - Hardware-paced `AudioRecord` capture (active-call only!), [AdaptiveJitterBuffer], `AudioTrack` low-latency playout,
@@ -89,8 +82,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 class CallController(
     val connectionManager: BluetoothConnectionManager,
-    val meshRouter: MeshRouter,
-    val relayEngine: RelayEngine,
     val securityManager: DialMeshSecurityManager,
     val settingsRepository: SettingsRepository,
     val audioCaptureEngine: AudioCaptureEngine,
@@ -102,7 +93,6 @@ class CallController(
     },
     private val recordAudioPermissionChecker: () -> Boolean = { true },
     val config: CallControllerConfig = CallControllerConfig(),
-    private val diagnostics: DiagnosticsCollector? = null,
     private val logger: DialMeshLogger = NoOpLogger,
     private val clockMs: () -> Long = System::currentTimeMillis,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -179,14 +169,12 @@ class CallController(
         audioSessionManager.addListener(audioInterruptionListener)
         observeSettings()
         observeInboundPackets()
-        observeRoutingAndLinkChanges()
-        diagnostics?.updateCallState(CallPhase.IDLE.name)
-        diagnostics?.updateAudioPipelineState("IDLE")
+        observeLinkChanges()
     }
 
     /**
-     * Initiates an outgoing E2EE voice call to [targetNodeId] (connecting directly via [bluetoothAddress]
-     * if not yet reachable in [MeshRouter], or routing across consented multi-hop relays automatically!).
+     * Initiates a direct 1-hop outgoing E2EE voice call to [targetNodeId], connecting via [bluetoothAddress]
+     * if not yet connected over Bluetooth Classic RFCOMM.
      */
     fun startOutgoingCall(
         targetNodeId: NodeId,
@@ -228,8 +216,8 @@ class CallController(
         )
         activeCall = ctx
 
-        val initialRoute = meshRouter.resolveRoute(targetNodeId)
-        val initialPhase = if (initialRoute == null) {
+        val isDirectConnected = connectionManager.getConnectedPeer(targetNodeId) != null
+        val initialPhase = if (!isDirectConnected) {
             CallPhase.CONNECTING_RFCOMM
         } else {
             CallPhase.NEGOTIATING_E2EE_HANDSHAKE
@@ -238,11 +226,11 @@ class CallController(
         updateUiPhase(
             phase = initialPhase,
             ctx = ctx,
-            route = initialRoute,
+            isDirectConnected = isDirectConnected,
             detail = if (initialPhase == CallPhase.CONNECTING_RFCOMM) {
-                "Connexion Bluetooth RFCOMM…"
+                "Connexion Bluetooth RFCOMMâ€¦"
             } else {
-                "Handshake cryptographique X25519/Ed25519…"
+                "Handshake cryptographique X25519/Ed25519â€¦"
             },
         )
 
@@ -360,7 +348,6 @@ class CallController(
         resetIdleJob?.cancel()
         if (activeCall == null) {
             _uiState.value = CallUiState()
-            diagnostics?.updateCallState(CallPhase.IDLE.name)
         }
     }
 
@@ -440,39 +427,32 @@ class CallController(
         handshakeDeferred: CompletableDeferred<E2eeSessionCipher>,
     ) {
         try {
-            // 1. Ensure route exists (connect RFCOMM if direct Bluetooth address supplied, or run MeshRouter discovery)
-            var route = meshRouter.resolveRoute(ctx.peerNodeId)
-            if (route == null && !ctx.peerBluetoothAddress.isNullOrBlank()) {
+            // 1. Ensure direct 1-hop RFCOMM connection exists
+            var connected = connectionManager.getConnectedPeer(ctx.peerNodeId) != null
+            if (!connected && !ctx.peerBluetoothAddress.isNullOrBlank()) {
                 val connRes = connectionManager.connectToAddress(ctx.peerBluetoothAddress!!)
                 if (connRes.isFailure) {
-                    // Fallback: check if multi-hop route exists anyway
-                    meshRouter.initiateRouteDiscovery(ctx.peerNodeId)
-                    route = awaitRouteToDestination(ctx.peerNodeId, config.routeDiscoveryWaitTimeoutMs)
-                    if (route == null) {
-                        terminateCallSession(ctx, CallEndReason.RFCOMM_CONNECT_FAILED, notifyRemote = false)
-                        return
-                    }
-                } else {
-                    route = meshRouter.resolveRoute(ctx.peerNodeId)
-                        ?: awaitRouteToDestination(ctx.peerNodeId, 1_500L)
+                    terminateCallSession(ctx, CallEndReason.RFCOMM_CONNECT_FAILED, notifyRemote = false)
+                    return
                 }
-            } else if (route == null) {
-                meshRouter.initiateRouteDiscovery(ctx.peerNodeId)
-                route = awaitRouteToDestination(ctx.peerNodeId, config.routeDiscoveryWaitTimeoutMs)
+                connected = connectionManager.getConnectedPeer(ctx.peerNodeId) != null ||
+                    awaitDirectPeerConnection(ctx.peerNodeId, 1_500L)
+            } else if (!connected) {
+                connected = awaitDirectPeerConnection(ctx.peerNodeId, config.routeDiscoveryWaitTimeoutMs)
             }
 
             if (activeCall !== ctx) return
-            if (route == null) {
+            if (!connected) {
                 terminateCallSession(ctx, CallEndReason.NO_MESH_ROUTE, notifyRemote = false)
                 return
             }
 
-            // 2. RFCOMM / Mesh path ready -> initiate 3-step X25519/Ed25519 handshake
+            // 2. Direct RFCOMM link ready -> initiate 3-step X25519/Ed25519 handshake
             updateUiPhase(
                 phase = CallPhase.NEGOTIATING_E2EE_HANDSHAKE,
                 ctx = ctx,
-                route = route,
-                detail = "Authentification mutuelle Ed25519 / X25519…",
+                isDirectConnected = true,
+                detail = "Authentification mutuelle Ed25519 / X25519â€¦",
             )
 
             val policy = settingsRepository.settings.value.privacyPolicy.toPeerTrustPolicy()
@@ -515,16 +495,15 @@ class CallController(
             stateMutex.withLock {
                 if (activeCall !== ctx) return
                 ctx.cipher = establishedCipher
-                val latestRoute = meshRouter.resolveRoute(ctx.peerNodeId) ?: route
                 val verifiedPin = securityManager.trustVerifier.getPinnedPeer(ctx.peerNodeId.toHex())?.verifiedByUser == true
                 updateUiPhase(
                     phase = CallPhase.DIALING_OUTGOING,
                     ctx = ctx,
-                    route = latestRoute,
+                    isDirectConnected = connectionManager.getConnectedPeer(ctx.peerNodeId) != null,
                     securityLevel = establishedCipher.securityLevel,
                     safetyNumber = establishedCipher.safetyNumber,
                     isVerified = verifiedPin,
-                    detail = "Sonnerie distante (canal E2EE prêt)…",
+                    detail = "Sonnerie distante (canal E2EE prÃªt)â€¦",
                 )
 
                 if (!sendMeshPacket(ctx.peerNodeId, encryptedReqPacket)) {
@@ -549,20 +528,19 @@ class CallController(
             throw ce
         } catch (t: Throwable) {
             logger.e(TAG, "Outgoing call setup error: ${t.message}", t)
-            diagnostics?.recordError("CALL_SETUP", t.message, t)
             if (activeCall === ctx) {
                 terminateCallSession(ctx, CallEndReason.HANDSHAKE_SECURITY_FAILED, notifyRemote = false)
             }
         }
     }
 
-    private suspend fun awaitRouteToDestination(target: NodeId, timeoutMs: Long): RouteCandidate? {
+    private suspend fun awaitDirectPeerConnection(target: NodeId, timeoutMs: Long): Boolean {
         val deadline = clockMs() + timeoutMs
         while (clockMs() < deadline && !closed.get()) {
-            meshRouter.resolveRoute(target)?.let { return it }
+            if (connectionManager.getConnectedPeer(target) != null) return true
             delay(config.routeDiscoveryPollIntervalMs)
         }
-        return meshRouter.resolveRoute(target)
+        return connectionManager.getConnectedPeer(target) != null
     }
 
     // ---- Inbound Packet Dispatch ----
@@ -641,7 +619,6 @@ class CallController(
             }
         } catch (hse: HandshakeSecurityException) {
             logger.w(TAG, "Handshake rejected (${hse.reason}): ${hse.message}")
-            diagnostics?.recordError("E2EE_HANDSHAKE", "${hse.reason}: ${hse.message}", hse)
             val ctx = activeCall
             if (ctx != null && ctx.peerNodeId == packet.header.origin && ctx.sessionId == packet.header.sessionId) {
                 ctx.handshakeCompletedDeferred?.completeExceptionally(hse)
@@ -649,7 +626,6 @@ class CallController(
             }
         } catch (t: Throwable) {
             logger.e(TAG, "Unexpected error handling HANDSHAKE: ${t.message}", t)
-            diagnostics?.recordError("E2EE_HANDSHAKE", t.message, t)
         }
     }
 
@@ -664,7 +640,6 @@ class CallController(
             cipher.decryptControlPacket<CallRequestPayload>(packet, PacketType.CALL_REQUEST)
         } catch (se: SecurityException) {
             logger.w(TAG, "Failed decrypting CALL_REQUEST: ${se.message}")
-            diagnostics?.recordError("E2EE_DECRYPT", se.message, se)
             return
         }
 
@@ -703,16 +678,16 @@ class CallController(
             activeCall = ctx
 
             // Incoming ringing: silent by default, NEVER auto-answer!
-            val route = meshRouter.resolveRoute(peerId)
+            val isDirectConnected = connectionManager.getConnectedPeer(peerId) != null
             val verifiedPin = securityManager.trustVerifier.getPinnedPeer(peerId.toHex())?.verifiedByUser == true
             updateUiPhase(
                 phase = CallPhase.INCOMING_RINGING,
                 ctx = ctx,
-                route = route,
+                isDirectConnected = isDirectConnected,
                 securityLevel = cipher.securityLevel,
                 safetyNumber = cipher.safetyNumber,
                 isVerified = verifiedPin,
-                detail = "Appel entrant chiffré de $cleanName",
+                detail = "Appel entrant chiffrÃ© de $cleanName",
             )
 
             ctx.dialTimeoutJob = scope.launch {
@@ -812,24 +787,20 @@ class CallController(
             cipher.decryptVoiceFramePacket(packet)
         } catch (se: SecurityException) {
             logger.w(TAG, "Dropped tampered/replayed AUDIO packet: ${se.message}")
-            diagnostics?.recordError("AUDIO_AEAD_DROP", se.message)
             return
         }
 
-        // If we were RECONNECTING and authenticated audio resumes (e.g. via failover relay D!), restore ACTIVE_CALL!
+        // If we were RECONNECTING and authenticated audio resumes, restore ACTIVE_CALL!
         if (_uiState.value.phase == CallPhase.RECONNECTING) {
             ctx.reconnectTimeoutJob?.cancel()
             ctx.reconnectTimeoutJob = null
-            val restoredRoute = meshRouter.resolveRoute(ctx.peerNodeId)
-            val hops = restoredRoute?.hopCount ?: 1
             _uiState.value = _uiState.value.copy(
                 phase = CallPhase.ACTIVE_CALL,
-                activeRoutePath = restoredRoute?.path ?: listOf(ctx.peerNodeId),
-                hopCount = hops,
-                relayCount = (hops - 1).coerceAtLeast(0),
-                statusDetail = "Liaison rétablie (${if (hops > 1) "${hops - 1} relais" else "direct"})",
+                activeRoutePath = listOf(ctx.peerNodeId),
+                hopCount = 1,
+                relayCount = 0,
+                statusDetail = "Liaison rÃ©tablie (direct)",
             )
-            diagnostics?.updateCallState(CallPhase.ACTIVE_CALL.name)
         }
 
         jitterBuffer.push(
@@ -847,8 +818,7 @@ class CallController(
         sampleRateHz: Int,
         initialBitrateBps: Int,
     ) {
-        val route = meshRouter.resolveRoute(ctx.peerNodeId)
-        val hopCount = route?.hopCount ?: 1
+        val hopCount = 1
 
         val opusConfig = OpusConfig(
             sampleRateHz = sampleRateHz,
@@ -864,7 +834,6 @@ class CallController(
             codec = codecFactory(opusConfig)
         } catch (t: Throwable) {
             logger.e(TAG, "Failed creating VoiceCodec: ${t.message}", t)
-            diagnostics?.recordError("CODEC_INIT", t.message, t)
             terminateCallSessionLocked(ctx, CallEndReason.AUDIO_PERMISSION_OR_HARDWARE_ERROR, notifyRemote = true)
             return
         }
@@ -879,13 +848,12 @@ class CallController(
             initialBitrateBps = initialBitrateBps.coerceIn(10_000, 32_000),
             logger = logger,
         )
-        // Apply immediate multi-hop cap if starting over a 2+ hop relay
         bitrateController.applyTo(
             codec = codec,
             telemetry = LinkQualityTelemetry(
-                rttMs = route?.estimatedRttMs ?: 45.0,
-                lossRatio = route?.packetLossRatio ?: 0.0,
-                jitterMs = route?.jitterMs ?: 5.0,
+                rttMs = 45.0,
+                lossRatio = 0.0,
+                jitterMs = 5.0,
                 hopCount = hopCount,
                 timestampMs = clockMs(),
             ),
@@ -907,7 +875,6 @@ class CallController(
                 frameDurationMs = opusConfig.frameDurationMs,
                 onError = { err ->
                     logger.e(TAG, "AudioPlaybackEngine error: ${err.message}", err)
-                    diagnostics?.recordError("AUDIO_PLAYOUT", err.message, err)
                 },
             ) { pcmOut ->
                 pullAndDecodePlayoutFrame(ctx, codec, jitterBuffer, pcmOut)
@@ -920,14 +887,12 @@ class CallController(
                 frameDurationMs = opusConfig.frameDurationMs,
                 onFrameError = { err ->
                     logger.e(TAG, "AudioCaptureEngine error: ${err.message}", err)
-                    diagnostics?.recordError("AUDIO_CAPTURE", err.message, err)
                 },
             ) { pcmIn ->
                 encodeEncryptAndSendCaptureFrame(ctx, codec, pcmIn)
             }
         } catch (t: Throwable) {
             logger.e(TAG, "Failed starting audio capture/playback pipeline: ${t.message}", t)
-            diagnostics?.recordError("AUDIO_START", t.message, t)
             terminateCallSessionLocked(ctx, CallEndReason.AUDIO_PERMISSION_OR_HARDWARE_ERROR, notifyRemote = true)
             return
         }
@@ -935,16 +900,15 @@ class CallController(
         val sessionSnap = audioSessionManager.state.value
         val cipher = ctx.cipher
         val verifiedPin = securityManager.trustVerifier.getPinnedPeer(ctx.peerNodeId.toHex())?.verifiedByUser == true
-        diagnostics?.updateAudioPipelineState("ACTIVE_${opusConfig.sampleRateHz}HZ_${codec.currentBitrateBps}BPS")
 
         updateUiPhase(
             phase = CallPhase.ACTIVE_CALL,
             ctx = ctx,
-            route = route,
+            isDirectConnected = true,
             securityLevel = cipher?.securityLevel,
             safetyNumber = cipher?.safetyNumber,
             isVerified = verifiedPin,
-            detail = "Appel chiffré de bout en bout actif",
+            detail = "Appel chiffrÃ© de bout en bout actif",
         )
         _uiState.value = _uiState.value.copy(
             audioSampleRateHz = opusConfig.sampleRateHz,
@@ -1037,22 +1001,20 @@ class CallController(
 
         val now = clockMs()
         val durationSec = ((now - ctx.callStartedAtMs).coerceAtLeast(0L)) / 1_000L
-        val route = meshRouter.resolveRoute(ctx.peerNodeId)
         val jbStats = ctx.jitterBuffer?.snapshotStats()
         val codec = ctx.codec
         val abr = ctx.bitrateController
 
-        val hopCount = route?.hopCount ?: _uiState.value.hopCount.coerceAtLeast(1)
-        val rttMs = route?.estimatedRttMs ?: _uiState.value.measuredRttMs
-        val routeLoss = route?.packetLossRatio ?: 0.0
+        val hopCount = 1
+        val rttMs = _uiState.value.measuredRttMs
         val jbLossRatio = if (jbStats != null && (jbStats.framesPlayed + jbStats.plcFramesSignaled) > 0L) {
             jbStats.plcFramesSignaled.toDouble() /
                 (jbStats.framesPlayed + jbStats.plcFramesSignaled + jbStats.fecRecoveriesSignaled).toDouble()
         } else {
             0.0
         }
-        val combinedLossRatio = maxOf(routeLoss, jbLossRatio).coerceIn(0.0, 1.0)
-        val jitterMs = maxOf(route?.jitterMs ?: 0.0, jbStats?.estimatedJitterMs ?: 0.0)
+        val combinedLossRatio = jbLossRatio.coerceIn(0.0, 1.0)
+        val jitterMs = jbStats?.estimatedJitterMs ?: 0.0
 
         val decision = if (codec != null && !codec.isClosed && abr != null) {
             abr.applyTo(
@@ -1072,24 +1034,6 @@ class CallController(
         val jbDepthMs = jbStats?.targetDepthMs ?: 60
         val estimatedOneWayLatencyMs = ((rttMs / 2.0) + jbDepthMs.toDouble() + 20.0).roundToInt()
 
-        diagnostics?.updateLinkMetrics(
-            LinkMetricsSnapshot(
-                peerId = ctx.peerNodeId.shortId(),
-                rttMs = rttMs,
-                packetLossRatio = combinedLossRatio,
-                jitterMs = jitterMs,
-                hops = hopCount,
-                bytesSent = ctx.txFrameSeq.get() * 60L,
-                bytesReceived = ctx.rxFramesCount.get() * 60L,
-                updatedAtMs = now,
-            ),
-        )
-        if (codec != null && !codec.isClosed) {
-            diagnostics?.updateAudioPipelineState(
-                "${phase.name}_${codec.config.sampleRateHz}HZ_${codec.currentBitrateBps}BPS",
-            )
-        }
-
         _uiState.value = _uiState.value.copy(
             callDurationSeconds = durationSec,
             currentBitrateBps = codec?.currentBitrateBps ?: _uiState.value.currentBitrateBps,
@@ -1099,9 +1043,9 @@ class CallController(
             packetLossPercent = combinedLossRatio * 100.0,
             jitterMs = jitterMs,
             jitterBufferTargetMs = jbDepthMs,
-            activeRoutePath = route?.path ?: _uiState.value.activeRoutePath,
-            hopCount = hopCount,
-            relayCount = (hopCount - 1).coerceAtLeast(0),
+            activeRoutePath = listOf(ctx.peerNodeId),
+            hopCount = 1,
+            relayCount = 0,
             isMicMuted = audioCaptureEngine.isMuted,
             txAudioLevel = audioCaptureEngine.inputLevel.value,
             rxAudioLevel = audioPlaybackEngine.outputLevel.value,
@@ -1113,101 +1057,64 @@ class CallController(
         )
     }
 
-    // ---- Route Failover & Reconnection Handling ----
+    // ---- Direct Link Reconnection Handling ----
 
-    private fun observeRoutingAndLinkChanges() {
-        scope.launch {
-            meshRouter.events.collect { event ->
-                val ctx = activeCall ?: return@collect
-                when (event) {
-                    is RouteChangeEvent.RouteSwitched -> {
-                        if (event.destination == ctx.peerNodeId) {
-                            onActiveCallRouteUpdated(ctx, event.newRoute)
-                        }
-                    }
-
-                    is RouteChangeEvent.RouteEstablished -> {
-                        if (event.route.destination == ctx.peerNodeId) {
-                            onActiveCallRouteUpdated(ctx, event.route)
-                        }
-                    }
-
-                    is RouteChangeEvent.RouteInvalidated -> {
-                        if (event.destination == ctx.peerNodeId) {
-                            onActiveCallRouteLost(ctx, event.reason)
-                        }
-                    }
-                }
-            }
-        }
-
+    private fun observeLinkChanges() {
         scope.launch {
             connectionManager.linkEvents.collect { linkEvent ->
-                val activePeers = connectionManager.state.value.connectedPeers.size
-                diagnostics?.updateBluetoothState(
-                    "ADAPTER_${connectionManager.state.value.adapterState.name}_PEERS_$activePeers",
-                )
-                if (linkEvent is BluetoothLinkEvent.PeerDisconnected) {
-                    val ctx = activeCall ?: return@collect
-                    // Check if MeshRouter still has an alternate multi-hop route to peerNodeId!
-                    val survivingRoute = meshRouter.resolveRoute(ctx.peerNodeId)
-                    if (survivingRoute != null) {
-                        onActiveCallRouteUpdated(ctx, survivingRoute)
-                    } else if (_uiState.value.phase == CallPhase.ACTIVE_CALL) {
-                        onActiveCallRouteLost(ctx, linkEvent.reason)
+                val ctx = activeCall ?: return@collect
+                when (linkEvent) {
+                    is BluetoothLinkEvent.PeerConnected -> {
+                        if (linkEvent.peer.nodeId == ctx.peerNodeId && _uiState.value.phase == CallPhase.RECONNECTING) {
+                            onActiveCallDirectLinkRestored(ctx)
+                        }
                     }
+
+                    is BluetoothLinkEvent.PeerDisconnected -> {
+                        if (linkEvent.nodeId == ctx.peerNodeId && _uiState.value.phase == CallPhase.ACTIVE_CALL) {
+                            onActiveCallLinkLost(ctx, linkEvent.reason)
+                        }
+                    }
+
+                    else -> Unit
                 }
             }
         }
     }
 
-    private fun onActiveCallRouteUpdated(ctx: ActiveCallContext, newRoute: RouteCandidate) {
+    private fun onActiveCallDirectLinkRestored(ctx: ActiveCallContext) {
         if (activeCall !== ctx) return
-        val phase = _uiState.value.phase
-        val hops = newRoute.hopCount
-        if (phase == CallPhase.RECONNECTING) {
+        if (_uiState.value.phase == CallPhase.RECONNECTING) {
             ctx.reconnectTimeoutJob?.cancel()
             ctx.reconnectTimeoutJob = null
             _uiState.value = _uiState.value.copy(
                 phase = CallPhase.ACTIVE_CALL,
-                activeRoutePath = newRoute.path,
-                hopCount = hops,
-                relayCount = (hops - 1).coerceAtLeast(0),
-                statusDetail = "Route basculée (${if (hops > 1) "${hops - 1} relais" else "direct"})",
-            )
-            diagnostics?.updateCallState(CallPhase.ACTIVE_CALL.name)
-        } else if (phase == CallPhase.ACTIVE_CALL || phase == CallPhase.DIALING_OUTGOING) {
-            _uiState.value = _uiState.value.copy(
-                activeRoutePath = newRoute.path,
-                hopCount = hops,
-                relayCount = (hops - 1).coerceAtLeast(0),
+                activeRoutePath = listOf(ctx.peerNodeId),
+                hopCount = 1,
+                relayCount = 0,
+                statusDetail = "Liaison directe rÃ©tablie",
             )
         }
     }
 
-    private fun onActiveCallRouteLost(ctx: ActiveCallContext, reason: String) {
+    private fun onActiveCallLinkLost(ctx: ActiveCallContext, reason: String) {
         if (activeCall !== ctx) return
         val phase = _uiState.value.phase
         if (phase != CallPhase.ACTIVE_CALL) return
 
-        logger.w(TAG, "Active call route to ${ctx.peerNodeId} lost ($reason); entering RECONNECTING grace window")
+        logger.w(TAG, "Direct link to ${ctx.peerNodeId} lost ($reason); entering RECONNECTING grace window")
         _uiState.value = _uiState.value.copy(
             phase = CallPhase.RECONNECTING,
-            statusDetail = "Recherche de route alternative / reconnexion…",
+            statusDetail = "Reconnexion Bluetooth RFCOMM en coursâ€¦",
         )
-        diagnostics?.updateCallState(CallPhase.RECONNECTING.name)
-
-        // Proactively trigger multi-hop ROUTE_REQUEST discovery across any remaining neighbors
-        meshRouter.initiateRouteDiscovery(ctx.peerNodeId)
 
         if (ctx.reconnectTimeoutJob?.isActive != true) {
             ctx.reconnectTimeoutJob = scope.launch {
                 delay(config.reconnectGraceTimeoutMs)
                 stateMutex.withLock {
                     if (activeCall === ctx && _uiState.value.phase == CallPhase.RECONNECTING) {
-                        val recovered = meshRouter.resolveRoute(ctx.peerNodeId)
-                        if (recovered != null) {
-                            onActiveCallRouteUpdated(ctx, recovered)
+                        if (connectionManager.getConnectedPeer(ctx.peerNodeId) != null) {
+                            onActiveCallDirectLinkRestored(ctx)
                         } else {
                             terminateCallSessionLocked(ctx, CallEndReason.ROUTE_LOST_TIMEOUT, notifyRemote = false)
                         }
@@ -1224,7 +1131,6 @@ class CallController(
             settingsRepository.settings.collect { settings ->
                 soundPolicy.setSoundNotificationsEnabled(settings.soundNotificationsEnabled)
                 connectionManager.setLocalDisplayName(settings.displayName)
-                connectionManager.setMaxSimultaneousConnections(settings.maxRelayConnections)
             }
         }
     }
@@ -1249,7 +1155,7 @@ class CallController(
         if (activeCall !== ctx) return
         _uiState.value = _uiState.value.copy(
             phase = CallPhase.ENDING,
-            statusDetail = "Fermeture de session…",
+            statusDetail = "Fermeture de sessionâ€¦",
         )
 
         if (notifyRemote) {
@@ -1280,8 +1186,6 @@ class CallController(
 
         activeCall = null
         teardownMediaAndCryptoSynchronous(ctx)
-        diagnostics?.updateAudioPipelineState("IDLE")
-        diagnostics?.updateCallState("${CallPhase.ENDED.name}:${reason.name}")
 
         _uiState.value = _uiState.value.copy(
             phase = CallPhase.ENDED,
@@ -1299,7 +1203,6 @@ class CallController(
                 delay(config.endedStateResetDelayMs)
                 if (activeCall == null && _uiState.value.phase == CallPhase.ENDED) {
                     _uiState.value = CallUiState()
-                    diagnostics?.updateCallState(CallPhase.IDLE.name)
                 }
             }
         }
@@ -1330,7 +1233,6 @@ class CallController(
         peerName: String,
         reason: CallEndReason,
     ) {
-        diagnostics?.updateCallState("${CallPhase.ENDED.name}:${reason.name}")
         _uiState.value = CallUiState(
             phase = CallPhase.ENDED,
             peerNodeId = peerNodeId,
@@ -1341,10 +1243,8 @@ class CallController(
     }
 
     private fun sendMeshPacket(destination: NodeId, packet: WirePacket): Boolean {
-        val nextHop = meshRouter.selectNextHop(destination)
-            ?: if (connectionManager.getConnectedPeer(destination) != null) destination else null
-            ?: return false
-        return connectionManager.sendToNeighbor(nextHop, packet).isSuccess
+        if (connectionManager.getConnectedPeer(destination) == null) return false
+        return connectionManager.sendToNeighbor(destination, packet).isSuccess
     }
 
     private fun resolvePeerDisplayName(nodeId: NodeId, hint: String): String {
@@ -1359,14 +1259,13 @@ class CallController(
     private fun updateUiPhase(
         phase: CallPhase,
         ctx: ActiveCallContext,
-        route: RouteCandidate?,
+        isDirectConnected: Boolean,
         securityLevel: SecurityLevel? = _uiState.value.securityLevel,
         safetyNumber: SafetyNumber? = _uiState.value.safetyNumber,
         isVerified: Boolean = _uiState.value.isPeerVerifiedByUser,
         detail: String,
     ) {
-        val hops = route?.hopCount ?: if (route != null) 1 else 0
-        diagnostics?.updateCallState(phase.name)
+        val hops = if (isDirectConnected) 1 else 0
         _uiState.value = CallUiState(
             phase = phase,
             callId = ctx.callId,
@@ -1381,9 +1280,9 @@ class CallController(
             activeTransportLabel = "Bluetooth Classic RFCOMM",
             codecName = "Opus 1.5.2 (VoIP)",
             codecFecEnabled = true,
-            activeRoutePath = route?.path ?: emptyList(),
+            activeRoutePath = if (isDirectConnected) listOf(ctx.peerNodeId) else emptyList(),
             hopCount = hops,
-            relayCount = (hops - 1).coerceAtLeast(0),
+            relayCount = 0,
             isMicMuted = audioCaptureEngine.isMuted,
             isSpeakerphoneEnabled = _uiState.value.isSpeakerphoneEnabled,
             activeAudioRoute = audioSessionManager.state.value.activeRoute,

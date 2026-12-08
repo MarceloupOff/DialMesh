@@ -7,7 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,24 +21,31 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.SpeakerPhone
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,7 +64,9 @@ import com.dialmesh.app.ui.components.MonochromeStatusBadge
 import com.dialmesh.app.ui.components.MonochromeTone
 import com.dialmesh.app.ui.components.PrimaryActionButton
 import com.dialmesh.app.ui.components.RealAudioActivityMeter
+import com.dialmesh.app.ui.components.SettingsOverflowMenuButton
 import com.dialmesh.app.ui.theme.AmoledPalette
+import com.dialmesh.app.ui.theme.staggeredEntrance
 import com.dialmesh.app.ui.theme.DialMeshMotion
 import com.dialmesh.app.ui.theme.LocalReduceMotion
 import com.dialmesh.audio.AudioRouteType
@@ -80,7 +92,8 @@ fun CallScreen(
     onToggleSpeakerphone: () -> Unit,
     onSelectAudioRoute: (AudioRouteType) -> Unit,
     onOpenSafetyVerification: () -> Unit,
-    onNavigateToDevices: () -> Unit,
+    onNavigateToContacts: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val reduceMotion = LocalReduceMotion.current
     val call = state.callUi
@@ -105,7 +118,17 @@ fun CallScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // 1. Hero Correspondent & Monochrome Avatar Block (directly on pure #000000 AMOLED)
+        item(key = "call_top_bar") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SettingsOverflowMenuButton(onOpenSettings = onOpenSettings)
+            }
+        }
+
+        // 1. Hero Correspondent & Monochrome Avatar Block
         item(key = "call_hero") {
             Column(
                 modifier = Modifier
@@ -114,12 +137,46 @@ fun CallScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                MonochromeCallAvatar(
-                    displayName = if (call.isCallActiveOrPending) call.peerDisplayName else "DM",
-                    isActiveCall = isActiveCall,
-                    liveAudioLevel = combinedRealAudio,
-                    size = 104.dp,
-                )
+                if (call.isCallActiveOrPending) {
+                    MonochromeCallAvatar(
+                        displayName = call.peerDisplayName,
+                        isActiveCall = isActiveCall,
+                        liveAudioLevel = combinedRealAudio,
+                        size = 104.dp,
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(108.dp)
+                            .clip(CircleShape)
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        AmoledPalette.GlassPillTop,
+                                        AmoledPalette.GlassSurfaceBottom,
+                                    ),
+                                ),
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        AmoledPalette.GlassPillBorder,
+                                        AmoledPalette.GlassBorderBottom,
+                                    ),
+                                ),
+                                shape = CircleShape,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bluetooth,
+                            contentDescription = "Appels Bluetooth",
+                            tint = Color.White,
+                            modifier = Modifier.size(48.dp),
+                        )
+                    }
+                }
 
                 Text(
                     text = call.peerDisplayName,
@@ -174,25 +231,16 @@ fun CallScreen(
                     }
                 }
 
-                // E2EE, Transport & Real Active Mic Badges
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // Security & Active Mic Badges
+                if (call.securityLevel != null) {
                     MonochromeStatusBadge(
-                        label = call.activeTransportLabel,
-                        tone = if (isActiveCall) MonochromeTone.SOLID_WHITE else MonochromeTone.OUTLINED_WHITE,
+                        label = when (call.securityLevel) {
+                            SecurityLevel.VERIFIED_E2EE -> "Appel vérifié"
+                            SecurityLevel.TOFU_AUTHENTICATED_E2EE -> "Appel chiffré"
+                            else -> "Chiffré"
+                        },
+                        tone = if (call.isPeerVerified) MonochromeTone.SOLID_WHITE else MonochromeTone.OUTLINED_WHITE,
                     )
-                    if (call.securityLevel != null) {
-                        MonochromeStatusBadge(
-                            label = when (call.securityLevel) {
-                                SecurityLevel.VERIFIED_E2EE -> "E2EE vérifié"
-                                SecurityLevel.TOFU_AUTHENTICATED_E2EE -> "E2EE actif"
-                                else -> "E2EE"
-                            },
-                            tone = if (call.isPeerVerified) MonochromeTone.SOLID_WHITE else MonochromeTone.OUTLINED_WHITE,
-                        )
-                    }
                 }
                 ActiveMicIndicator(
                     isMicActiveAndUnmuted = isActiveCall && !call.isMicMuted,
@@ -212,7 +260,7 @@ fun CallScreen(
                     CallVisualPhase.INCOMING_RINGING -> {
                         ModernSectionCard(borderColor = AmoledPalette.TextPrimary) {
                             Text(
-                                text = "Appel entrant chiffré • Aucun décrochage automatique",
+                                text = "Appel entrant",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AmoledPalette.TextSecondary,
                                 textAlign = TextAlign.Center,
@@ -288,14 +336,14 @@ fun CallScreen(
                     else -> {
                         ModernSectionCard {
                             Text(
-                                text = call.statusDetailMessage ?: "Sélectionnez un appareil connecté pour démarrer un appel vocal chiffré E2EE.",
+                                text = call.statusDetailMessage ?: "Sélectionnez un contact connecté pour démarrer un appel.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AmoledPalette.TextSecondary,
                             )
                             PrimaryActionButton(
                                 text = "Choisir un correspondant",
-                                onClick = onNavigateToDevices,
-                                icon = Icons.Rounded.Hub,
+                                onClick = onNavigateToContacts,
+                                icon = Icons.Rounded.Contacts,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -304,42 +352,13 @@ fun CallScreen(
             }
         }
 
-        // 3. Real Audio Activity & Codec Telemetry (ONLY when call is active/pending)
+        // 3. Local Audio Output Peripheral (ONLY when call is active/pending)
         if (call.isCallActiveOrPending) {
-            item(key = "call_audio_activity") {
-                ModernSectionCard(
-                    title = "Activité audio réelle",
-                    subtitle = "${call.codecName} • ${call.sampleRateHz / 1000} kHz • ${if (call.codecFecEnabled) "FEC + PLC" else "PLC"}",
-                    icon = Icons.Rounded.GraphicEq,
-                ) {
-                    RealAudioActivityMeter(
-                        label = if (call.isMicMuted) "Microphone (Muet)" else "Microphone (TX)",
-                        levelNormalized = if (call.isMicMuted) 0f else call.txMicLevelNormalized,
-                    )
-                    RealAudioActivityMeter(
-                        label = "Réception vocale (RX)",
-                        levelNormalized = call.rxSpeakerLevelNormalized,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MetricTile("Débit", "${call.bitrateBps / 1000} kbps", modifier = Modifier.weight(1f))
-                        MetricTile("Latence", "${call.estimatedLatencyMs} ms", modifier = Modifier.weight(1f))
-                        MetricTile("Pertes", "${"%.1f".format(call.packetLossPercent)}%", modifier = Modifier.weight(1f))
-                    }
-                    MeasuredTrafficPulseIndicator(
-                        isTrafficActive = state.isTrafficActive,
-                        totalBytes = state.totalMeasuredTrafficBytes,
-                    )
-                }
-            }
-
-            // 4. Local Audio Output Peripheral & Mesh Route (Expandable)
             item(key = "call_route_audio") {
                 ExpandableSectionCard(
-                    title = "Sortie audio & chemin Mesh",
-                    subtitle = "${call.activeAudioRoute.frenchLabel} • ${if (call.relayHopCount == 0) "Direct" else "${call.relayHopCount} relais"}",
+                    modifier = Modifier.staggeredEntrance(2),
+                    title = "Sortie audio",
+                    subtitle = call.activeAudioRoute.frenchLabel,
                     icon = Icons.Rounded.Headphones,
                     initiallyExpanded = false,
                 ) {

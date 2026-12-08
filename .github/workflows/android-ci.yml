@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Build & Unit Tests (11 Modules)
+    name: Build & Unit Tests (10 Modules)
     runs-on: ubuntu-latest
 
     steps:

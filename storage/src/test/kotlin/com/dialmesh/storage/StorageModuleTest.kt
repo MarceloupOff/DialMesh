@@ -26,9 +26,8 @@ class StorageModuleTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun defaultSettingsRequireExplicitRelayConsentAndClampBounds() {
+    fun defaultSettingsEnforceSafeDefaultsAndClampBounds() {
         val defaults = DialMeshSettings()
-        assertFalse("Relay mode MUST default to false", defaults.relayModeEnabled)
         assertFalse("App MUST be silent by default (no 56K modem or synthetic beeps)", defaults.soundNotificationsEnabled)
         assertTrue(defaults.hapticFeedbackEnabled)
         assertTrue(defaults.bleDiscoveryEnabled)
@@ -38,10 +37,10 @@ class StorageModuleTest {
 
         val outOfBounds = DialMeshSettings(
             displayName = "   ",
-            maxRelayConnections = 99,
+            maxQueuedMessages = 999,
         ).normalized()
         assertEquals(DialMeshSettings.DEFAULT_DISPLAY_NAME, outOfBounds.displayName)
-        assertEquals(DialMeshSettings.MAX_RELAY_CONNECTIONS, outOfBounds.maxRelayConnections)
+        assertEquals(DialMeshSettings.MAX_QUEUED_MESSAGES, outOfBounds.maxQueuedMessages)
     }
 
     @Test
@@ -52,7 +51,7 @@ class StorageModuleTest {
         val ds1 = DataStoreSettingsRepository.createDataStoreForFile(file = storeFile, scope = scope1)
         val repo1 = DataStoreSettingsRepository(dataStore = ds1, scope = scope1)
 
-        assertFalse(repo1.awaitLoaded().relayModeEnabled)
+        assertTrue(repo1.awaitLoaded().autoReconnectEnabled)
 
         repo1.updateDisplayName("Galaxy-S25-Node")
         repo1.updateThemeMode(ThemeMode.DARK)
@@ -63,11 +62,9 @@ class StorageModuleTest {
         repo1.updateBleDiscoveryEnabled(false)
         repo1.updateAutoReconnectEnabled(false)
         repo1.updateAudioQuality(AudioQualityProfile.LOW_BANDWIDTH_12K)
-        repo1.updateRelayModeEnabled(true)
-        repo1.updateMaxRelayConnections(4)
         repo1.updatePrivacyPolicy(PrivacyAuthPolicy.STRICT_VERIFIED_ONLY)
         repo1.updatePersistentNotificationsEnabled(false)
-        repo1.updateVerboseDiagnosticsEnabled(true)
+        repo1.updateMaxQueuedMessages(150)
 
         scope1.coroutineContext[Job]?.cancelAndJoin()
 
@@ -85,11 +82,9 @@ class StorageModuleTest {
         assertFalse(reloaded.bleDiscoveryEnabled)
         assertFalse(reloaded.autoReconnectEnabled)
         assertEquals(AudioQualityProfile.LOW_BANDWIDTH_12K, reloaded.audioQuality)
-        assertTrue(reloaded.relayModeEnabled)
-        assertEquals(4, reloaded.maxRelayConnections)
         assertEquals(PrivacyAuthPolicy.STRICT_VERIFIED_ONLY, reloaded.privacyPolicy)
         assertFalse(reloaded.persistentNotificationsEnabled)
-        assertTrue(reloaded.verboseDiagnosticsEnabled)
+        assertEquals(150, reloaded.maxQueuedMessages)
 
         scope2.coroutineContext[Job]?.cancelAndJoin()
     }

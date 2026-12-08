@@ -82,8 +82,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.BLACK),
-            navigationBarStyle = SystemBarStyle.dark(AndroidColor.BLACK),
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
 
@@ -151,18 +151,6 @@ class MainActivity : ComponentActivity() {
                         viewModel.dismissSafetyDialog()
                     },
                     onDismissSafetyDialog = viewModel::dismissSafetyDialog,
-                    onSetRelayEnabled = { enable ->
-                        if (enable && !isGranted(Manifest.permission.BLUETOOTH_CONNECT)) {
-                            requestBluetoothAndNotificationPermissions()
-                        } else {
-                            viewModel.setRelayModeEnabled(enable)
-                        }
-                    },
-                    onStopRelayImmediately = viewModel::stopRelayImmediately,
-                    onRunAllDiagnosticTests = viewModel::runAllDiagnosticTests,
-                    onRunSingleDiagnosticTest = viewModel::runDiagnosticTest,
-                    onCopyDiagnosticReport = ::copySanitizedDiagnosticsToClipboard,
-                    onClearLogs = viewModel::clearDiagnosticLogs,
                     onUpdateDisplayName = viewModel::updateDisplayName,
                     onUpdateThemeMode = viewModel::updateThemeMode,
                     onUpdateReduceAnimations = viewModel::updateReduceAnimationsOverride,
@@ -172,17 +160,13 @@ class MainActivity : ComponentActivity() {
                     onUpdateBleDiscovery = viewModel::updateBleDiscoveryEnabled,
                     onUpdateAutoReconnect = viewModel::updateAutoReconnectEnabled,
                     onUpdateAudioQuality = viewModel::updateAudioQuality,
-                    onUpdateMaxRelayConnections = viewModel::updateMaxRelayConnections,
                     onUpdatePrivacyPolicy = viewModel::updatePrivacyPolicy,
                     onToggleTrustedPeerVerified = { peer ->
                         viewModel.setPeerVerified(peer.nodeIdHex, !peer.verifiedByUser)
                     },
                     onRemoveTrustedPeer = viewModel::removeTrustedPeer,
                     onUpdatePersistentNotifications = viewModel::updatePersistentNotificationsEnabled,
-                    onUpdateVerboseDiagnostics = viewModel::updateVerboseDiagnosticsEnabled,
                     onUpdateMessagingReadReceipts = viewModel::updateMessagingReadReceiptsEnabled,
-                    onUpdateRelayStoreAndForward = viewModel::updateRelayStoreAndForwardEnabled,
-                    onUpdateRelayMessageRetentionMinutes = viewModel::updateRelayMessageRetentionMinutes,
                     onOpenConversationById = viewModel::openConversationById,
                     onOpenConversationWithPeer = viewModel::openConversationWithPeer,
                     onCloseActiveConversation = viewModel::closeActiveConversation,
@@ -284,13 +268,6 @@ class MainActivity : ComponentActivity() {
             pendingCallAfterMicGrant = null
             micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
-    }
-
-    private fun copySanitizedDiagnosticsToClipboard() {
-        val report = viewModel.buildSanitizedDiagnosticReport()
-        val clipboard = getSystemService(ClipboardManager::class.java)
-        clipboard?.setPrimaryClip(ClipData.newPlainText("DialMesh 2.0 Diagnostics", report))
-        viewModel.postBanner("Rapport de diagnostic anonymisé copié dans le presse-papiers.")
     }
 
     private fun isGranted(permission: String): Boolean =

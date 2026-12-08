@@ -19,39 +19,30 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.dialmesh.bluetooth.BluetoothPermissionChecker
-import com.dialmesh.relay.RelayEngine
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
  * Process-level runtime holder registered by `:app`'s `DialMeshApplication` so [DialMeshForegroundService]
- * can observe live [CallController] + [RelayEngine] state and execute notification action buttons
- * (`ACTION_HANG_UP`, `ACTION_STOP_RELAY`) directly.
+ * can observe live [CallController] state and execute notification action buttons (`ACTION_HANG_UP`) directly.
  */
 object DialMeshServiceRuntimeBridge {
     @Volatile
     var callController: CallController? = null
 
     @Volatile
-    var relayEngine: RelayEngine? = null
-
-    @Volatile
     var contentIntentClass: Class<*>? = null
 
     fun register(
         callController: CallController,
-        relayEngine: RelayEngine,
         mainActivityClass: Class<*>? = null,
     ) {
         this.callController = callController
-        this.relayEngine = relayEngine
         this.contentIntentClass = mainActivityClass
     }
 
     fun clear() {
         callController = null
-        relayEngine = null
         contentIntentClass = null
     }
 }
@@ -121,18 +112,6 @@ class DialMeshForegroundService : LifecycleService() {
                 refreshForegroundNotificationAndLifecycle()
             }
 
-            ACTION_STOP_RELAY -> {
-                val relay = DialMeshServiceRuntimeBridge.relayEngine
-                if (relay != null) {
-                    lifecycleScope.launch {
-                        relay.stopRelayImmediately()
-                        refreshForegroundNotificationAndLifecycle()
-                    }
-                } else {
-                    refreshForegroundNotificationAndLifecycle()
-                }
-            }
-
             ACTION_STOP_SERVICE -> {
                 stopForegroundAndSelfCleanly()
             }
@@ -151,20 +130,16 @@ class DialMeshForegroundService : LifecycleService() {
     }
 
     private fun observeRuntimeStates() {
-        val controller = DialMeshServiceRuntimeBridge.callController
-        val relay = DialMeshServiceRuntimeBridge.relayEngine
-        if (controller == null || relay == null) return
+        val controller = DialMeshServiceRuntimeBridge.callController ?: return
 
         stateObserverJob?.cancel()
         stateObserverJob = lifecycleScope.launch {
-            combine(controller.uiState, relay.state) { callSnap, relaySnap ->
-                callSnap to relaySnap
-            }.collect { (callSnap, relaySnap) ->
-                val keepAlive = callSnap.isCallInProgress || relaySnap.userConsentEnabled
+            controller.uiState.collect { callSnap ->
+                val keepAlive = callSnap.isCallInProgress
                 if (!keepAlive && isForegroundStarted) {
                     stopForegroundAndSelfCleanly()
                 } else if (keepAlive) {
-                    promoteOrUpdateForeground(callSnap, relaySnap.userConsentEnabled, relaySnap.activeRelayedSessions.size)
+                    promoteOrUpdateForeground(callSnap)
                 }
             }
         }
@@ -172,17 +147,14 @@ class DialMeshForegroundService : LifecycleService() {
 
     private fun refreshForegroundNotificationAndLifecycle() {
         val controller = DialMeshServiceRuntimeBridge.callController
-        val relay = DialMeshServiceRuntimeBridge.relayEngine
         val callSnap = controller?.uiState?.value ?: CallUiState()
-        val relayEnabled = relay?.state?.value?.userConsentEnabled == true
-        val relayedCount = relay?.state?.value?.activeRelayedSessions?.size ?: 0
 
-        if (!callSnap.isCallInProgress && !relayEnabled) {
+        if (!callSnap.isCallInProgress) {
             // Even if started right as state cleared, fulfill startForeground contract briefly before stopping
             if (!isForegroundStarted) {
                 val btGranted = hasPermission(Manifest.permission.BLUETOOTH_CONNECT)
                 if (btGranted) {
-                    val notif = buildSessionNotification(callSnap, relayEnabled = false, relayedSessions = 0)
+                    val notif = buildSessionNotification(callSnap)
                     runCatching {
                         ServiceCompat.startForeground(
                             this,
@@ -198,13 +170,11 @@ class DialMeshForegroundService : LifecycleService() {
             return
         }
 
-        promoteOrUpdateForeground(callSnap, relayEnabled, relayedCount)
+        promoteOrUpdateForeground(callSnap)
     }
 
     private fun promoteOrUpdateForeground(
         callSnap: CallUiState,
-        relayEnabled: Boolean,
-        relayedSessionsCount: Int,
     ) {
         val hasBtConnect = hasPermission(Manifest.permission.BLUETOOTH_CONNECT)
         val hasRecordAudio = hasPermission(Manifest.permission.RECORD_AUDIO)
@@ -218,7 +188,7 @@ class DialMeshForegroundService : LifecycleService() {
             return
         }
 
-        val notification = buildSessionNotification(callSnap, relayEnabled, relayedSessionsCount)
+        val notification = buildSessionNotification(callSnap)
         if (!isForegroundStarted || resolvedType != currentForegroundTypeMask) {
             val started = runCatching {
                 ServiceCompat.startForeground(
@@ -240,7 +210,7 @@ class DialMeshForegroundService : LifecycleService() {
             nm?.notify(NOTIFICATION_ID, notification)
         }
 
-        if (callSnap.isCallInProgress || relayedSessionsCount > 0) {
+        if (callSnap.isCallInProgress) {
             acquireWakeLockIfNeeded()
         } else {
             releaseWakeLockQuietly()
@@ -249,8 +219,6 @@ class DialMeshForegroundService : LifecycleService() {
 
     private fun buildSessionNotification(
         callSnap: CallUiState,
-        relayEnabled: Boolean,
-        relayedSessions: Int,
     ): Notification {
         val title: String
         val body: String
@@ -261,12 +229,11 @@ class DialMeshForegroundService : LifecycleService() {
                 val mins = callSnap.callDurationSeconds / 60L
                 val secs = callSnap.callDurationSeconds % 60L
                 val timeStr = "%02d:%02d".format(mins, secs)
-                val hopTag = if (callSnap.relayCount > 0) "${callSnap.relayCount} relais" else "direct"
                 title = "Appel chiffré actif • $peerLabel ($timeStr)"
                 body = if (callSnap.phase == CallPhase.RECONNECTING) {
                     "Reconnexion Bluetooth RFCOMM en cours…"
                 } else {
-                    "E2EE ChaCha20-Poly1305 ($hopTag) • ${callSnap.currentBitrateBps / 1000} kbps"
+                    "E2EE ChaCha20-Poly1305 (direct) • ${callSnap.currentBitrateBps / 1000} kbps"
                 }
             }
 
@@ -278,17 +245,8 @@ class DialMeshForegroundService : LifecycleService() {
 
             callSnap.isCallInProgress -> {
                 val peerLabel = callSnap.peerDisplayName.ifBlank { "Correspondant" }
-                title = "Négociation 56K E2EE • $peerLabel"
+                title = "Négociation E2EE • $peerLabel"
                 body = callSnap.statusDetail
-            }
-
-            relayEnabled -> {
-                title = "Relais Bluetooth actif"
-                body = if (relayedSessions > 0) {
-                    "$relayedSessions session(s) chiffrée(s) relayée(s) • Micro désactivé"
-                } else {
-                    "En écoute RFCOMM pour relayer les pairs (sans accès audio)"
-                }
             }
 
             else -> {
@@ -338,23 +296,6 @@ class DialMeshForegroundService : LifecycleService() {
             )
         }
 
-        if (relayEnabled) {
-            val stopRelayIntent = Intent(this, DialMeshForegroundService::class.java).apply {
-                action = ACTION_STOP_RELAY
-            }
-            val stopRelayPi = PendingIntent.getService(
-                this,
-                REQ_STOP_RELAY,
-                stopRelayIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            builder.addAction(
-                android.R.drawable.ic_lock_power_off,
-                "Arrêter relais",
-                stopRelayPi,
-            )
-        }
-
         return builder.build()
     }
 
@@ -364,10 +305,10 @@ class DialMeshForegroundService : LifecycleService() {
         if (existing == null) {
             val channel = NotificationChannel(
                 NOTIFICATION_CHANNEL_ID,
-                "Sessions vocales & Relais Bluetooth DialMesh",
+                "Sessions vocales Bluetooth DialMesh",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Affiche l'état des appels vocaux chiffrés et du mode relais Bluetooth Classic"
+                description = "Affiche l'état des appels vocaux chiffrés Bluetooth Classic"
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -409,12 +350,10 @@ class DialMeshForegroundService : LifecycleService() {
 
         const val ACTION_SYNC_SESSION = "com.dialmesh.call.action.SYNC_SESSION"
         const val ACTION_HANG_UP = "com.dialmesh.call.action.HANG_UP"
-        const val ACTION_STOP_RELAY = "com.dialmesh.call.action.STOP_RELAY"
         const val ACTION_STOP_SERVICE = "com.dialmesh.call.action.STOP_SERVICE"
 
         private const val REQ_OPEN_APP = 100
         private const val REQ_HANG_UP = 101
-        private const val REQ_STOP_RELAY = 102
         private const val MAX_WAKELOCK_DURATION_MS = 2 * 60 * 60 * 1000L // 2 hours safety cap
 
         /**

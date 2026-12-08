@@ -60,18 +60,6 @@ interface MessageStore : Closeable {
 
     suspend fun markMessageIdSeen(messageIdHex: String, seenAtEpochMs: Long, expiresAtEpochMs: Long)
 
-    suspend fun storeRelayEnvelope(
-        envelope: RelaySpoolEnvelope,
-        maxMessages: Int = MessagingConstants.MAX_RELAY_SPOOL_MESSAGES,
-        maxBytes: Long = MessagingConstants.MAX_RELAY_SPOOL_BYTES,
-    ): Boolean
-
-    suspend fun getRelayEnvelopesForDestination(destinationNodeIdHex: String, nowEpochMs: Long): List<RelaySpoolEnvelope>
-
-    suspend fun getAllActiveRelayEnvelopes(nowEpochMs: Long): List<RelaySpoolEnvelope>
-
-    suspend fun removeRelayEnvelope(messageIdHex: String)
-
     suspend fun pruneExpired(nowEpochMs: Long): Int
 
     suspend fun recordCounters(
@@ -92,7 +80,6 @@ class InMemoryMessageStore : MessageStore {
     private val messages = linkedMapOf<String, ChatMessage>()
     private val outboundQueue = linkedMapOf<String, QueuedOutboundMessage>()
     private val seenIds = linkedMapOf<String, Long>()
-    private val relaySpool = linkedMapOf<String, RelaySpoolEnvelope>()
 
     private var sentCount = 0L
     private var receivedCount = 0L
@@ -256,45 +243,8 @@ class InMemoryMessageStore : MessageStore {
         seenIds[messageIdHex] = expiresAtEpochMs
     }
 
-    override suspend fun storeRelayEnvelope(
-        envelope: RelaySpoolEnvelope,
-        maxMessages: Int,
-        maxBytes: Long,
-    ): Boolean = mutex.withLock {
-        if (relaySpool.containsKey(envelope.messageIdHex)) return@withLock false
-        val currentBytes = relaySpool.values.sumOf { it.sizeBytes.toLong() }
-        if (relaySpool.size >= maxMessages || (currentBytes + envelope.sizeBytes) > maxBytes) {
-            return@withLock false
-        }
-        relaySpool[envelope.messageIdHex] = envelope.copy(
-            originNodeIdHex = MessagingConstants.normalizeNodeHex(envelope.originNodeIdHex),
-            destinationNodeIdHex = MessagingConstants.normalizeNodeHex(envelope.destinationNodeIdHex),
-        )
-        publishLocked()
-        true
-    }
-
-    override suspend fun getRelayEnvelopesForDestination(destinationNodeIdHex: String, nowEpochMs: Long): List<RelaySpoolEnvelope> = mutex.withLock {
-        val dest = MessagingConstants.normalizeNodeHex(destinationNodeIdHex)
-        relaySpool.values.filter { it.destinationNodeIdHex == dest && it.expiresAtEpochMs > nowEpochMs }
-    }
-
-    override suspend fun getAllActiveRelayEnvelopes(nowEpochMs: Long): List<RelaySpoolEnvelope> = mutex.withLock {
-        relaySpool.values.filter { it.expiresAtEpochMs > nowEpochMs }
-    }
-
-    override suspend fun removeRelayEnvelope(messageIdHex: String) = mutex.withLock {
-        relaySpool.remove(messageIdHex)
-        publishLocked()
-    }
-
     override suspend fun pruneExpired(nowEpochMs: Long): Int = mutex.withLock {
         var pruned = 0
-        val expiredRelay = relaySpool.values.filter { it.expiresAtEpochMs <= nowEpochMs }.map { it.messageIdHex }
-        expiredRelay.forEach {
-            relaySpool.remove(it)
-            pruned++
-        }
         val expiredOut = outboundQueue.values.filter { it.expiresAtEpochMs <= nowEpochMs }.map { it.messageIdHex }
         expiredOut.forEach { id ->
             outboundQueue.remove(id)
@@ -367,8 +317,6 @@ class InMemoryMessageStore : MessageStore {
             conversations = sortedConvs,
             messagesByConversation = grouped,
             pendingOutboundCount = outboundQueue.size,
-            relaySpoolCount = relaySpool.size,
-            relaySpoolBytes = relaySpool.values.sumOf { it.sizeBytes.toLong() },
             totalMessagesSent = sentCount,
             totalMessagesReceived = receivedCount,
             totalDuplicatesRejected = dupCount,
@@ -692,70 +640,12 @@ class SqliteMessageStore(
         }
     }
 
-    override suspend fun storeRelayEnvelope(
-        envelope: RelaySpoolEnvelope,
-        maxMessages: Int,
-        maxBytes: Long,
-    ): Boolean = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            val db = dbHelper.writableDatabase
-            val exists = querySingleLongLocked(db, "SELECT COUNT(*) FROM $TBL_RELAY_SPOOL WHERE message_id = ?", arrayOf(envelope.messageIdHex)) > 0
-            if (exists) return@withLock false
-            val count = querySingleLongLocked(db, "SELECT COUNT(*) FROM $TBL_RELAY_SPOOL")
-            val totalBytes = querySingleLongLocked(db, "SELECT COALESCE(SUM(LENGTH(encrypted_payload)), 0) FROM $TBL_RELAY_SPOOL")
-            if (count >= maxMessages || (totalBytes + envelope.sizeBytes) > maxBytes) return@withLock false
-
-            val values = ContentValues().apply {
-                put("message_id", envelope.messageIdHex)
-                put("origin_node_id", MessagingConstants.normalizeNodeHex(envelope.originNodeIdHex))
-                put("destination_node_id", MessagingConstants.normalizeNodeHex(envelope.destinationNodeIdHex))
-                put("encrypted_payload", envelope.encryptedPayload)
-                put("wire_seq", envelope.wireSequenceNumber)
-                put("ttl", envelope.ttl)
-                put("stored_at_ms", envelope.storedAtEpochMs)
-                put("expires_at_ms", envelope.expiresAtEpochMs)
-            }
-            db.insertWithOnConflict(TBL_RELAY_SPOOL, null, values, SQLiteDatabase.CONFLICT_IGNORE)
-            refreshSnapshotSync()
-            true
-        }
-    }
-
-    override suspend fun getRelayEnvelopesForDestination(destinationNodeIdHex: String, nowEpochMs: Long): List<RelaySpoolEnvelope> = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            val dest = MessagingConstants.normalizeNodeHex(destinationNodeIdHex)
-            queryRelayEnvelopesLocked(
-                dbHelper.readableDatabase,
-                "destination_node_id = ? AND expires_at_ms > ?",
-                arrayOf(dest, nowEpochMs.toString()),
-            )
-        }
-    }
-
-    override suspend fun getAllActiveRelayEnvelopes(nowEpochMs: Long): List<RelaySpoolEnvelope> = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            queryRelayEnvelopesLocked(
-                dbHelper.readableDatabase,
-                "expires_at_ms > ?",
-                arrayOf(nowEpochMs.toString()),
-            )
-        }
-    }
-
-    override suspend fun removeRelayEnvelope(messageIdHex: String) = withContext(Dispatchers.IO) {
-        mutex.withLock {
-            dbHelper.writableDatabase.delete(TBL_RELAY_SPOOL, "message_id = ?", arrayOf(messageIdHex))
-            refreshSnapshotSync()
-        }
-    }
-
     override suspend fun pruneExpired(nowEpochMs: Long): Int = withContext(Dispatchers.IO) {
         mutex.withLock {
             val db = dbHelper.writableDatabase
             var pruned = 0
             db.beginTransaction()
             try {
-                pruned += db.delete(TBL_RELAY_SPOOL, "expires_at_ms <= ?", arrayOf(nowEpochMs.toString()))
                 val expiredOutIds = mutableListOf<String>()
                 db.rawQuery(
                     "SELECT message_id FROM $TBL_OUTBOUND_QUEUE WHERE expires_at_ms <= ?",
@@ -863,15 +753,11 @@ class SqliteMessageStore(
         }
 
         val pendingCount = querySingleLongLocked(db, "SELECT COUNT(*) FROM $TBL_OUTBOUND_QUEUE").toInt()
-        val relayCount = querySingleLongLocked(db, "SELECT COUNT(*) FROM $TBL_RELAY_SPOOL").toInt()
-        val relayBytes = querySingleLongLocked(db, "SELECT COALESCE(SUM(LENGTH(encrypted_payload)), 0) FROM $TBL_RELAY_SPOOL")
 
         _snapshot.value = MessagingSnapshot(
             conversations = convs,
             messagesByConversation = grouped,
             pendingOutboundCount = pendingCount,
-            relaySpoolCount = relayCount,
-            relaySpoolBytes = relayBytes,
             totalMessagesSent = sentCount,
             totalMessagesReceived = receivedCount,
             totalDuplicatesRejected = dupCount,
@@ -927,31 +813,6 @@ class SqliteMessageStore(
         }
     }
 
-    private fun queryRelayEnvelopesLocked(db: SQLiteDatabase, where: String, args: Array<String>): List<RelaySpoolEnvelope> {
-        val list = mutableListOf<RelaySpoolEnvelope>()
-        db.rawQuery(
-            "SELECT message_id, origin_node_id, destination_node_id, encrypted_payload, wire_seq, ttl, stored_at_ms, expires_at_ms " +
-                "FROM $TBL_RELAY_SPOOL WHERE $where ORDER BY stored_at_ms ASC",
-            args,
-        ).use { c ->
-            while (c.moveToNext()) {
-                list.add(
-                    RelaySpoolEnvelope(
-                        messageIdHex = c.getString(0),
-                        originNodeIdHex = c.getString(1),
-                        destinationNodeIdHex = c.getString(2),
-                        encryptedPayload = c.getBlob(3),
-                        wireSequenceNumber = c.getLong(4),
-                        ttl = c.getInt(5),
-                        storedAtEpochMs = c.getLong(6),
-                        expiresAtEpochMs = c.getLong(7),
-                    ),
-                )
-            }
-        }
-        return list
-    }
-
     private fun recomputeConversationPreviewLocked(db: SQLiteDatabase, convId: String) {
         db.rawQuery(
             "SELECT body_text, direction, status, sent_at_ms FROM $TBL_MESSAGES WHERE conversation_id = ? ORDER BY sent_at_ms DESC LIMIT 1",
@@ -982,7 +843,7 @@ class SqliteMessageStore(
     companion object {
         private const val TAG = "SqliteMsgStore"
         const val DEFAULT_DB_NAME = "dialmesh_messaging.db"
-        const val SCHEMA_VERSION = 2
+        const val SCHEMA_VERSION = 3
 
         const val TBL_CONVERSATIONS = "conversations"
         const val TBL_MESSAGES = "messages"
@@ -993,7 +854,7 @@ class SqliteMessageStore(
 }
 
 /**
- * Versioned SQLite schema helper with explicit forward migration support (`v1 -> v2`).
+ * Versioned SQLite schema helper with explicit forward migration support (`v1 -> v2 -> v3`).
  */
 class DialMeshMessagingDbHelper(
     context: Context,
@@ -1002,12 +863,14 @@ class DialMeshMessagingDbHelper(
 
     override fun onCreate(db: SQLiteDatabase) {
         createV1Tables(db)
-        applyMigrationV1ToV2(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2 && newVersion >= 2) {
             applyMigrationV1ToV2(db)
+        }
+        if (oldVersion < 3 && newVersion >= 3) {
+            applyMigrationV2ToV3(db)
         }
     }
 
@@ -1088,6 +951,11 @@ class DialMeshMessagingDbHelper(
                 """.trimIndent(),
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_relay_spool_dest ON ${SqliteMessageStore.TBL_RELAY_SPOOL}(destination_node_id, expires_at_ms)")
+        }
+
+        fun applyMigrationV2ToV3(db: SQLiteDatabase) {
+            db.execSQL("DROP INDEX IF EXISTS idx_relay_spool_dest")
+            db.execSQL("DROP TABLE IF EXISTS ${SqliteMessageStore.TBL_RELAY_SPOOL}")
         }
     }
 }

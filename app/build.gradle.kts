@@ -74,8 +74,6 @@ dependencies {
     implementation(project(":codec"))
     implementation(project(":audio"))
     implementation(project(":bluetooth"))
-    implementation(project(":routing"))
-    implementation(project(":relay"))
     implementation(project(":call"))
     implementation(project(":messaging"))
 

@@ -17,38 +17,24 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.dialmesh.app.BuildConfig
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.ui.components.ModernSectionCard
-import com.dialmesh.app.ui.components.MonochromeStatusBadge
 import com.dialmesh.app.ui.components.MonochromeSwitch
-import com.dialmesh.app.ui.components.MonochromeTone
-import com.dialmesh.app.ui.components.PrimaryActionButton
 import com.dialmesh.app.ui.components.SecondaryActionButton
 import com.dialmesh.app.ui.components.rememberHapticClick
 import com.dialmesh.app.ui.theme.AmoledPalette
-import com.dialmesh.app.ui.theme.LocalReduceMotion
 import com.dialmesh.storage.AnimationIntensity
 import com.dialmesh.storage.AudioQualityProfile
 import com.dialmesh.storage.PrivacyAuthPolicy
@@ -63,31 +49,23 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     state: AppUiState,
-    onUpdateDisplayName: (String) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onUpdateDisplayName: (String) -> Unit,
     @Suppress("UNUSED_PARAMETER") onUpdateThemeMode: (ThemeMode) -> Unit,
-    onUpdateReduceAnimationsOverride: (Boolean) -> Unit,
-    onUpdateAnimationIntensity: (AnimationIntensity) -> Unit,
-    onUpdateHapticFeedback: (Boolean) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onUpdateReduceAnimationsOverride: (Boolean) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onUpdateAnimationIntensity: (AnimationIntensity) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onUpdateHapticFeedback: (Boolean) -> Unit,
     onUpdateSoundNotifications: (Boolean) -> Unit,
     onUpdateBleDiscovery: (Boolean) -> Unit,
     onUpdateAutoReconnect: (Boolean) -> Unit,
     onUpdateAudioQuality: (AudioQualityProfile) -> Unit,
-    onSetRelayEnabled: (Boolean) -> Unit,
-    onUpdateMaxRelayConnections: (Int) -> Unit,
     onUpdatePrivacyPolicy: (PrivacyAuthPolicy) -> Unit,
     onToggleTrustedPeerVerified: (TrustedPeerRecord) -> Unit,
     onRemoveTrustedPeer: (String) -> Unit,
     onUpdatePersistentNotifications: (Boolean) -> Unit,
-    onUpdateVerboseDiagnostics: (Boolean) -> Unit,
     onUpdateMessagingReadReceipts: (Boolean) -> Unit = {},
-    onUpdateRelayStoreAndForward: (Boolean) -> Unit = {},
-    onUpdateRelayMessageRetentionMinutes: (Int) -> Unit = {},
-    onNavigateToDiagnostics: () -> Unit,
     onResetDefaults: () -> Unit,
 ) {
     val settings = state.settings
-    val effectiveReduceMotion = LocalReduceMotion.current
-    var draftName by remember(settings.displayName) { mutableStateOf(settings.displayName) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -102,117 +80,40 @@ fun SettingsScreen(
                     color = AmoledPalette.TextPrimary,
                 )
                 Text(
-                    text = "Apparence AMOLED, animations, Bluetooth, audio, relais & sécurité",
+                    text = "Notifications, audio et confidentialité",
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )
             }
         }
 
-        // 1. Node Identity
-        item(key = "settings_identity") {
-            ModernSectionCard(
-                title = "Identité locale du nœud",
-                subtitle = "ID ${state.localShortNodeId} • Ed25519 : ${state.localIdentityFingerprint}",
-                icon = Icons.Rounded.Person,
-            ) {
-                OutlinedTextField(
-                    value = draftName,
-                    onValueChange = { draftName = it.take(32) },
-                    label = { Text("Nom diffusé en Bluetooth") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = AmoledPalette.TextPrimary,
-                        unfocusedTextColor = AmoledPalette.TextPrimary,
-                        focusedBorderColor = AmoledPalette.TextPrimary,
-                        unfocusedBorderColor = AmoledPalette.SubtleBorder,
-                        focusedLabelColor = AmoledPalette.TextPrimary,
-                        unfocusedLabelColor = AmoledPalette.TextSecondary,
-                        cursorColor = AmoledPalette.TextPrimary,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                PrimaryActionButton(
-                    text = "Enregistrer le nom",
-                    onClick = { onUpdateDisplayName(draftName) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        // 2. AMOLED Appearance, Reduced Motion, Animation Intensity & Haptics
-        item(key = "settings_appearance") {
-            ModernSectionCard(
-                title = "Apparence AMOLED & fluidité",
-                subtitle = "Noir pur #000000 monochrome • 60 Hz / 120 Hz natif",
-                icon = Icons.Rounded.Palette,
-                trailing = {
-                    MonochromeStatusBadge(label = "AMOLED Pur", tone = MonochromeTone.SOLID_WHITE)
-                },
-            ) {
-                SettingToggleRow(
-                    title = "Réduction des animations",
-                    subtitle = if (effectiveReduceMotion && !settings.reduceAnimationsOverride) {
-                        "Actif via les paramètres système Android."
-                    } else {
-                        "Désactive les transitions et animations continues."
-                    },
-                    checked = settings.reduceAnimationsOverride,
-                    onCheckedChange = onUpdateReduceAnimationsOverride,
-                )
-                Text(
-                    text = "Intensité des animations :",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = AmoledPalette.TextPrimary,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    AnimationIntensity.entries.forEach { level ->
-                        MonochromeFilterChip(
-                            selected = settings.animationIntensity == level,
-                            label = state.formatAnimationIntensityLabel(level),
-                            onClick = { onUpdateAnimationIntensity(level) },
-                        )
-                    }
-                }
-                SettingToggleRow(
-                    title = "Retour haptique discret",
-                    subtitle = "Confirmation tactile légère sur les actions.",
-                    checked = settings.hapticFeedbackEnabled,
-                    onCheckedChange = onUpdateHapticFeedback,
-                )
-            }
-        }
-
-        // 3. Notifications (Strict Silent Default)
+        // 1. Notifications
         item(key = "settings_notifications") {
             ModernSectionCard(
-                title = "Notifications & politique sonore",
-                subtitle = "Silencieux par défaut • zéro son artificiel ni faux son Bluetooth",
+                title = "Notifications",
+                subtitle = "Alertes d'appels et service en arrière-plan",
                 icon = Icons.Rounded.Notifications,
             ) {
                 SettingToggleRow(
-                    title = "Notifications sonores système",
-                    subtitle = "Gérées par Android uniquement pour des appels réels confirmés.",
+                    title = "Notifications sonores",
+                    subtitle = "Sonnerie système pour les appels entrants.",
                     checked = settings.soundNotificationsEnabled,
                     onCheckedChange = onUpdateSoundNotifications,
                 )
                 SettingToggleRow(
-                    title = "Notification persistante (arrière-plan)",
-                    subtitle = "Maintient les appels actifs / relais avec boutons Raccrocher et Arrêter.",
+                    title = "Notification persistante",
+                    subtitle = "Maintient les appels actifs en arrière-plan.",
                     checked = settings.persistentNotificationsEnabled,
                     onCheckedChange = onUpdatePersistentNotifications,
                 )
             }
         }
 
-        // 4. Audio Opus Settings
+        // 4. Audio Quality Settings
         item(key = "settings_audio") {
             ModernSectionCard(
-                title = "Audio Opus 1.5.2",
-                subtitle = "16 kHz mono • trames 20 ms • FEC + PLC + Jitter Buffer adaptatif",
+                title = "Qualité audio",
+                subtitle = "Qualité de la voix pendant les appels",
                 icon = Icons.Rounded.GraphicEq,
             ) {
                 FlowRow(
@@ -230,66 +131,33 @@ fun SettingsScreen(
             }
         }
 
-        // 5. Bluetooth Preferences & Controlled Auto-Reconnect
+        // 5. Bluetooth Preferences & Auto-Reconnect
         item(key = "settings_bluetooth") {
             ModernSectionCard(
-                title = "Préférences Bluetooth",
-                subtitle = "Classic RFCOMM (voix) + BLE Advertising & GATT (découverte / contrôle)",
+                title = "Bluetooth",
+                subtitle = "Découverte des contacts et reconnexion",
                 icon = Icons.Rounded.Bluetooth,
             ) {
                 SettingToggleRow(
-                    title = "Découverte & signalisation BLE",
-                    subtitle = "Annonce publique 8 octets non sensible et scan BLE basse consommation.",
+                    title = "Découverte à proximité",
+                    subtitle = "Permet de détecter les contacts autour de vous.",
                     checked = settings.bleDiscoveryEnabled,
                     onCheckedChange = onUpdateBleDiscovery,
                 )
                 SettingToggleRow(
-                    title = "Reconnexion automatique contrôlée",
-                    subtitle = "Tente une reconnexion progressive (backoff 1s → 30s) après coupure RFCOMM.",
+                    title = "Reconnexion automatique",
+                    subtitle = "Reconnecte automatiquement après une coupure.",
                     checked = settings.autoReconnectEnabled,
                     onCheckedChange = onUpdateAutoReconnect,
                 )
             }
         }
 
-        // 6. Relay Management
-        item(key = "settings_relay") {
-            ModernSectionCard(
-                title = "Gestion des relais",
-                icon = Icons.Rounded.Router,
-            ) {
-                SettingToggleRow(
-                    title = "Autoriser le mode relais",
-                    subtitle = "Intermédiaire opaque pour paquets E2EE avec votre consentement explicite.",
-                    checked = settings.relayModeEnabled,
-                    onCheckedChange = onSetRelayEnabled,
-                )
-                Text(
-                    text = "Liaisons RFCOMM simultanées max : ${settings.maxRelayConnections}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AmoledPalette.TextSecondary,
-                )
-                Slider(
-                    value = settings.maxRelayConnections.toFloat(),
-                    onValueChange = { onUpdateMaxRelayConnections(it.roundToInt()) },
-                    valueRange = 2f..4f,
-                    steps = 1,
-                    colors = SliderDefaults.colors(
-                        thumbColor = AmoledPalette.TextPrimary,
-                        activeTrackColor = AmoledPalette.TextPrimary,
-                        inactiveTrackColor = AmoledPalette.SubtleBorder,
-                        activeTickColor = AmoledPalette.PureBlack,
-                        inactiveTickColor = AmoledPalette.TextMuted,
-                    ),
-                )
-            }
-        }
-
-        // 7. Privacy & Cryptographic Identity Verification
+        // 7. Privacy & Verification
         item(key = "settings_privacy") {
             ModernSectionCard(
-                title = "Confidentialité & sécurité",
-                subtitle = "Ed25519 + X25519 + ChaCha20-Poly1305 • Android Keystore",
+                title = "Confidentialité et sécurité",
+                subtitle = "Protection de vos appels et messages",
                 icon = Icons.Rounded.Security,
             ) {
                 FlowRow(
@@ -306,7 +174,7 @@ fun SettingsScreen(
                 }
                 if (state.trustedPeers.isNotEmpty()) {
                     Text(
-                        text = "Pairs cryptographiques enregistrés (${state.trustedPeers.size}) :",
+                        text = "Contacts enregistrés (${state.trustedPeers.size}) :",
                         style = MaterialTheme.typography.titleSmall,
                         color = AmoledPalette.TextPrimary,
                     )
@@ -323,7 +191,7 @@ fun SettingsScreen(
                                     color = AmoledPalette.TextPrimary,
                                 )
                                 Text(
-                                    text = if (peer.verifiedByUser) "Empreinte vérifiée" else "Épinglé (TOFU)",
+                                    text = if (peer.verifiedByUser) "Contact vérifié" else "Non vérifié",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AmoledPalette.TextSecondary,
                                 )
@@ -344,85 +212,46 @@ fun SettingsScreen(
             }
         }
 
-        // 8. Diagnostics & Reset
-        item(key = "settings_diagnostics") {
+        // 8. Reset
+        item(key = "settings_reset") {
             ModernSectionCard(
-                title = "Diagnostics & réinitialisation",
-                icon = Icons.Rounded.MonitorHeart,
+                title = "Réinitialisation",
+                icon = Icons.Rounded.RestartAlt,
             ) {
-                SettingToggleRow(
-                    title = "Journalisation détaillée (verbose)",
-                    subtitle = "N'enregistre jamais d'audio ni de clés privées.",
-                    checked = settings.verboseDiagnosticsEnabled,
-                    onCheckedChange = onUpdateVerboseDiagnostics,
-                )
-                Row(
+                SecondaryActionButton(
+                    text = "Réinitialiser les réglages par défaut",
+                    onClick = onResetDefaults,
+                    icon = Icons.Rounded.RestartAlt,
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SecondaryActionButton(
-                        text = "Diagnostics",
-                        onClick = onNavigateToDiagnostics,
-                        icon = Icons.Rounded.MonitorHeart,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SecondaryActionButton(
-                        text = "Réinitialiser",
-                        onClick = onResetDefaults,
-                        icon = Icons.Rounded.RestartAlt,
-                    )
-                }
+                )
             }
         }
 
-        // 8b. Messaging & Store-and-Forward (DialMesh 3.1)
+        // 8b. Messaging
         item(key = "settings_messaging") {
             ModernSectionCard(
-                title = "Messagerie & Relais différé",
-                subtitle = "Bluetooth Classic RFCOMM uniquement • Chiffrement E2EE",
+                title = "Messagerie",
+                subtitle = "Options des conversations",
                 icon = Icons.Rounded.ChatBubbleOutline,
             ) {
                 SettingToggleRow(
-                    title = "Accusés de lecture (Lu)",
-                    subtitle = "Envoie un accusé signé Ed25519 lorsque vous ouvrez une conversation.",
+                    title = "Accusés de lecture",
+                    subtitle = "Confirme quand un message est lu.",
                     checked = settings.messagingReadReceiptsEnabled,
                     onCheckedChange = onUpdateMessagingReadReceipts,
                 )
-                SettingToggleRow(
-                    title = "Relais différé (Store-and-Forward)",
-                    subtitle = "Requiert le Mode Relais actif. Conserve temporairement des enveloppes E2EE opaques sans jamais les déchiffrer.",
-                    checked = settings.relayStoreAndForwardEnabled,
-                    onCheckedChange = onUpdateRelayStoreAndForward,
-                )
-                Text(
-                    text = "Durée maximale de conservation relais : ${settings.relayMessageRetentionMinutes} min",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AmoledPalette.TextLight,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    listOf(15 to "15 min", 60 to "1 h", 360 to "6 h", 1440 to "24 h").forEach { (mins, label) ->
-                        MonochromeFilterChip(
-                            selected = settings.relayMessageRetentionMinutes == mins,
-                            label = label,
-                            onClick = { onUpdateRelayMessageRetentionMinutes(mins) },
-                        )
-                    }
-                }
             }
         }
 
-        // 9. About DialMesh 3.1
+        // 9. About DialMesh
         item(key = "settings_about") {
             ModernSectionCard(
                 title = "À propos de DialMesh",
-                subtitle = "Version ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                subtitle = "Version ${BuildConfig.VERSION_NAME}",
                 icon = Icons.Rounded.Info,
             ) {
                 Text(
-                    text = "Communication vocale et messagerie texte autonomes 100 % hors ligne sur Bluetooth Classic RFCOMM, découverte/signalisation BLE GATT, audio Opus 1.5.2 natif (16 Ko), chiffrement de bout en bout Ed25519 / X25519 / ChaCha20-Poly1305 et relais applicatif opt-in.\nZéro Internet • Zéro serveur • Zéro localisation.",
+                    text = "Appels vocaux et messages privés hors ligne par Bluetooth.\nSans Internet, sans serveur et sans localisation.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )
@@ -463,7 +292,7 @@ private fun SettingToggleRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {

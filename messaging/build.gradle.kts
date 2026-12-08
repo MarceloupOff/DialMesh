@@ -35,8 +35,6 @@ dependencies {
     implementation(project(":protocol"))
     implementation(project(":security"))
     implementation(project(":bluetooth"))
-    implementation(project(":routing"))
-    implementation(project(":relay"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)

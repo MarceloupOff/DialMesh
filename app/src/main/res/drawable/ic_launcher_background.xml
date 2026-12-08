@@ -1,5 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <solid android:color="#000000" />
-</shape>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Base system steel-slate gradient (One UI / Android system utility look) -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="16"
+                android:startY="8"
+                android:endX="94"
+                android:endY="102">
+                <item android:offset="0.0" android:color="#FF4C5E78" />
+                <item android:offset="0.52" android:color="#FF313F54" />
+                <item android:offset="1.0" android:color="#FF1E2736" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle top-left specular sheen for depth -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="32"
+                android:centerY="24"
+                android:gradientRadius="68">
+                <item android:offset="0.0" android:color="#28FFFFFF" />
+                <item android:offset="1.0" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

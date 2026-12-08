@@ -1,16 +1,11 @@
 package com.dialmesh.app.model
 
 import androidx.compose.runtime.Immutable
-import com.dialmesh.app.diagnostics.DiagnosticTestResult
-import com.dialmesh.app.diagnostics.DiagnosticTestType
 import com.dialmesh.audio.AudioRouteType
 import com.dialmesh.bluetooth.AdapterRadioState
 import com.dialmesh.bluetooth.BluetoothDeviceMode
 import com.dialmesh.bluetooth.BluetoothTransportManagerState
-import com.dialmesh.diagnostics.DiagnosticsSnapshot
-import com.dialmesh.diagnostics.LogEntry
 import com.dialmesh.messaging.MessagingSnapshot
-import com.dialmesh.relay.RelayState
 import com.dialmesh.security.SecurityLevel
 import com.dialmesh.storage.AnimationIntensity
 import com.dialmesh.storage.AudioQualityProfile
@@ -21,9 +16,9 @@ import com.dialmesh.storage.ThemeMode
 import com.dialmesh.storage.TrustedPeerRecord
 
 /**
- * Navigation destinations for DialMesh 3.0.
- * Primary 6 sections: HOME, DEVICES, CALL, RELAY, DIAGNOSTICS, SETTINGS.
- * Sub-page: BLUETOOTH (accessible from DEVICES and HOME with coherent back navigation).
+ * Navigation destinations for DialMesh.
+ * Primary 5 sections: HOME, MESSAGES, CONTACTS, CALL, SETTINGS.
+ * Sub-page: BLUETOOTH (accessible from CONTACTS and HOME with coherent back navigation).
  */
 enum class DialMeshScreen(
     val route: String,
@@ -31,13 +26,10 @@ enum class DialMeshScreen(
     val shortTabLabel: String,
     val isPrimaryTab: Boolean = true,
 ) {
-    HOME("home", "Accueil", "Accueil", true),
     MESSAGES("messages", "Messages", "Messages", true),
-    DEVICES("devices", "Appareils", "Appareils", true),
+    CONTACTS("contacts", "Contacts", "Contacts", true),
     CALL("call", "Appels", "Appels", true),
-    RELAY("relay", "Relais", "Relais", true),
-    DIAGNOSTICS("diagnostics", "Diagnostics", "Diag", true),
-    SETTINGS("settings", "Paramètres", "Réglages", true),
+    SETTINGS("settings", "Paramètres", "Réglages", false),
     BLUETOOTH("bluetooth", "Technologies Bluetooth", "Bluetooth", false),
 }
 
@@ -172,8 +164,8 @@ data class RenamePeerDialogState(
 )
 
 data class AppUiState(
-    val currentScreen: DialMeshScreen = DialMeshScreen.HOME,
-    val previousScreen: DialMeshScreen = DialMeshScreen.HOME,
+    val currentScreen: DialMeshScreen = DialMeshScreen.MESSAGES,
+    val previousScreen: DialMeshScreen = DialMeshScreen.MESSAGES,
     val activePeerFilter: PeerFilterTab = PeerFilterTab.ALL,
     val localDisplayName: String = DialMeshSettings.DEFAULT_DISPLAY_NAME,
     val localNodeIdHex: String = "",
@@ -196,11 +188,6 @@ data class AppUiState(
     val activeConversationIdHex: String? = null,
     val showNewConversationPicker: Boolean = false,
     val showConversationInfo: Boolean = false,
-    val relayState: RelayState = RelayState(),
-    val diagnosticsSnapshot: DiagnosticsSnapshot = DiagnosticsSnapshot(),
-    val diagnosticTestResults: Map<DiagnosticTestType, DiagnosticTestResult> = emptyMap(),
-    val isRunningDiagnostics: Boolean = false,
-    val recentLogs: List<LogEntry> = emptyList(),
     val settings: DialMeshSettings = DialMeshSettings(),
     val trustedPeers: List<TrustedPeerRecord> = emptyList(),
     val safetyDialog: SafetyVerificationDialogState? = null,
@@ -237,8 +224,8 @@ data class AppUiState(
     }
 
     fun formatPrivacyPolicyLabel(policy: PrivacyAuthPolicy): String = when (policy) {
-        PrivacyAuthPolicy.TOFU_TRUST_ON_FIRST_USE -> "TOFU (Épinglage au 1er contact)"
-        PrivacyAuthPolicy.STRICT_VERIFIED_ONLY -> "Strict (Empreintes vérifiées uniquement)"
+        PrivacyAuthPolicy.TOFU_TRUST_ON_FIRST_USE -> "Automatique"
+        PrivacyAuthPolicy.STRICT_VERIFIED_ONLY -> "Contacts vérifiés"
     }
 
     fun formatThemeModeLabel(mode: ThemeMode): String = when (mode) {

@@ -66,29 +66,14 @@ interface SettingsRepository {
     suspend fun updateAudioQuality(profile: AudioQualityProfile) =
         updateSettings { it.copy(audioQuality = profile) }
 
-    suspend fun updateRelayModeEnabled(enabled: Boolean) =
-        updateSettings { it.copy(relayModeEnabled = enabled) }
-
-    suspend fun updateMaxRelayConnections(maxConnections: Int) =
-        updateSettings { it.copy(maxRelayConnections = maxConnections) }
-
     suspend fun updatePrivacyPolicy(policy: PrivacyAuthPolicy) =
         updateSettings { it.copy(privacyPolicy = policy) }
 
     suspend fun updatePersistentNotificationsEnabled(enabled: Boolean) =
         updateSettings { it.copy(persistentNotificationsEnabled = enabled) }
 
-    suspend fun updateVerboseDiagnosticsEnabled(enabled: Boolean) =
-        updateSettings { it.copy(verboseDiagnosticsEnabled = enabled) }
-
     suspend fun updateMessagingReadReceiptsEnabled(enabled: Boolean) =
         updateSettings { it.copy(messagingReadReceiptsEnabled = enabled) }
-
-    suspend fun updateRelayStoreAndForwardEnabled(enabled: Boolean) =
-        updateSettings { it.copy(relayStoreAndForwardEnabled = enabled) }
-
-    suspend fun updateRelayMessageRetentionMinutes(minutes: Int) =
-        updateSettings { it.copy(relayMessageRetentionMinutes = minutes) }
 
     suspend fun updateMaxQueuedMessages(maxQueued: Int) =
         updateSettings { it.copy(maxQueuedMessages = maxQueued) }
@@ -172,14 +157,9 @@ class DataStoreSettingsRepository(
             prefs[KEY_BLE_DISCOVERY] = updated.bleDiscoveryEnabled
             prefs[KEY_AUTO_RECONNECT] = updated.autoReconnectEnabled
             prefs[KEY_AUDIO_QUALITY] = updated.audioQuality.name
-            prefs[KEY_RELAY_MODE_ENABLED] = updated.relayModeEnabled
-            prefs[KEY_MAX_RELAY_CONNECTIONS] = updated.maxRelayConnections
             prefs[KEY_PRIVACY_POLICY] = updated.privacyPolicy.name
             prefs[KEY_PERSISTENT_NOTIFICATIONS] = updated.persistentNotificationsEnabled
-            prefs[KEY_VERBOSE_DIAGNOSTICS] = updated.verboseDiagnosticsEnabled
             prefs[KEY_MESSAGING_READ_RECEIPTS] = updated.messagingReadReceiptsEnabled
-            prefs[KEY_RELAY_STORE_AND_FORWARD] = updated.relayStoreAndForwardEnabled
-            prefs[KEY_RELAY_MESSAGE_RETENTION_MIN] = updated.relayMessageRetentionMinutes
             prefs[KEY_MAX_QUEUED_MESSAGES] = updated.maxQueuedMessages
             updatedResult = updated
         }
@@ -187,7 +167,7 @@ class DataStoreSettingsRepository(
         logger.d(
             TAG,
             "Settings updated: motion=${updatedResult.animationIntensity.name}, autoReconnect=${updatedResult.autoReconnectEnabled}, " +
-                "relay=${updatedResult.relayModeEnabled}, quality=${updatedResult.audioQuality.name}",
+                "quality=${updatedResult.audioQuality.name}",
         )
     }
 
@@ -201,14 +181,9 @@ class DataStoreSettingsRepository(
         bleDiscoveryEnabled = this[KEY_BLE_DISCOVERY] ?: true,
         autoReconnectEnabled = this[KEY_AUTO_RECONNECT] ?: true,
         audioQuality = AudioQualityProfile.fromNameOrDefault(this[KEY_AUDIO_QUALITY]),
-        relayModeEnabled = this[KEY_RELAY_MODE_ENABLED] ?: false,
-        maxRelayConnections = this[KEY_MAX_RELAY_CONNECTIONS] ?: 3,
         privacyPolicy = PrivacyAuthPolicy.fromNameOrDefault(this[KEY_PRIVACY_POLICY]),
         persistentNotificationsEnabled = this[KEY_PERSISTENT_NOTIFICATIONS] ?: true,
-        verboseDiagnosticsEnabled = this[KEY_VERBOSE_DIAGNOSTICS] ?: false,
         messagingReadReceiptsEnabled = this[KEY_MESSAGING_READ_RECEIPTS] ?: true,
-        relayStoreAndForwardEnabled = this[KEY_RELAY_STORE_AND_FORWARD] ?: false,
-        relayMessageRetentionMinutes = this[KEY_RELAY_MESSAGE_RETENTION_MIN] ?: DialMeshSettings.DEFAULT_RELAY_RETENTION_MINUTES,
         maxQueuedMessages = this[KEY_MAX_QUEUED_MESSAGES] ?: DialMeshSettings.DEFAULT_MAX_QUEUED_MESSAGES,
     ).normalized()
 
@@ -225,14 +200,9 @@ class DataStoreSettingsRepository(
         private val KEY_BLE_DISCOVERY = booleanPreferencesKey("ble_discovery_enabled")
         private val KEY_AUTO_RECONNECT = booleanPreferencesKey("auto_reconnect_enabled")
         private val KEY_AUDIO_QUALITY = stringPreferencesKey("audio_quality")
-        private val KEY_RELAY_MODE_ENABLED = booleanPreferencesKey("relay_mode_enabled")
-        private val KEY_MAX_RELAY_CONNECTIONS = intPreferencesKey("max_relay_connections")
         private val KEY_PRIVACY_POLICY = stringPreferencesKey("privacy_policy")
         private val KEY_PERSISTENT_NOTIFICATIONS = booleanPreferencesKey("persistent_notifications_enabled")
-        private val KEY_VERBOSE_DIAGNOSTICS = booleanPreferencesKey("verbose_diagnostics_enabled")
         private val KEY_MESSAGING_READ_RECEIPTS = booleanPreferencesKey("messaging_read_receipts_enabled")
-        private val KEY_RELAY_STORE_AND_FORWARD = booleanPreferencesKey("relay_store_and_forward_enabled")
-        private val KEY_RELAY_MESSAGE_RETENTION_MIN = intPreferencesKey("relay_message_retention_minutes")
         private val KEY_MAX_QUEUED_MESSAGES = intPreferencesKey("max_queued_messages")
 
         private val storeCache = ConcurrentHashMap<String, DataStore<Preferences>>()

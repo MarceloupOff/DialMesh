@@ -24,8 +24,6 @@ include(
     ":codec",
     ":audio",
     ":bluetooth",
-    ":routing",
-    ":relay",
     ":call",
     ":messaging",
     ":app",

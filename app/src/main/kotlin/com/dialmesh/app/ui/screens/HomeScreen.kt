@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.MonitorHeart
@@ -41,6 +42,7 @@ import com.dialmesh.app.ui.components.PrimaryActionButton
 import com.dialmesh.app.ui.components.SecondaryActionButton
 import com.dialmesh.app.ui.components.technologyStatusTone
 import com.dialmesh.app.ui.theme.AmoledPalette
+import com.dialmesh.app.ui.theme.staggeredEntrance
 import com.dialmesh.app.ui.theme.DialMeshMotion
 import com.dialmesh.app.ui.theme.LocalAnimationIntensity
 import com.dialmesh.app.ui.theme.LocalReduceMotion
@@ -59,13 +61,10 @@ fun HomeScreen(
     onStartDiscovery: () -> Unit,
     onStopDiscovery: () -> Unit,
     onRequestDiscoverable: () -> Unit,
-    onSetRelayEnabled: (Boolean) -> Unit,
     onCallPeer: (PeerListItemUi) -> Unit,
-    onNavigateToDevices: () -> Unit,
+    onNavigateToContacts: () -> Unit,
     onNavigateToBluetooth: () -> Unit,
     onNavigateToCall: () -> Unit,
-    onNavigateToRelay: () -> Unit,
-    onNavigateToDiagnostics: () -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val intensity = LocalAnimationIntensity.current
@@ -73,7 +72,6 @@ fun HomeScreen(
     val rfcommStatus = hw.statusOf(BluetoothTechnology.RFCOMM)
     val bleStatus = hw.statusOf(BluetoothTechnology.BLE)
     val isScanning = state.isDiscoveringBluetooth || state.isBleScanning
-    val lastEvent = state.recentLogs.lastOrNull()
 
     val preferredDialPeer = state.peers.firstOrNull { it.key == state.selectedDialTargetKey && it.canInitiateCall }
         ?: state.peers.firstOrNull { it.isFavorite && it.canInitiateCall }
@@ -106,7 +104,7 @@ fun HomeScreen(
                             color = AmoledPalette.TextPrimary,
                         )
                         Text(
-                            text = "${state.localDisplayName} • ${state.localShortNodeId}",
+                            text = state.localDisplayName,
                             style = MaterialTheme.typography.bodySmall,
                             color = AmoledPalette.TextSecondary,
                             maxLines = 1,
@@ -171,7 +169,7 @@ fun HomeScreen(
             ) {
                 ModernSectionCard(
                     title = "Appel actif • ${state.callUi.peerDisplayName}",
-                    subtitle = "${state.callUi.phase.frenchLabel} • ${state.callUi.activeTransportLabel}",
+                    subtitle = state.callUi.phase.frenchLabel,
                     icon = Icons.Rounded.GraphicEq,
                     containerColor = AmoledPalette.SecondarySurface,
                     borderColor = AmoledPalette.TextPrimary,
@@ -189,11 +187,12 @@ fun HomeScreen(
         // 4. Real-Time Dashboard Metrics
         item(key = "home_dashboard_metrics") {
             ModernSectionCard(
-                title = "Tableau de bord",
+                modifier = Modifier.staggeredEntrance(1),
+                title = "État",
                 subtitle = if (state.adapterState == AdapterRadioState.ON) {
-                    "Bluetooth actif • ${if (state.isRfcommServerListening) "écoute RFCOMM" else "RFCOMM en attente"}"
+                    "Bluetooth actif et prêt"
                 } else {
-                    "Radio Bluetooth désactivée"
+                    "Bluetooth désactivé"
                 },
                 icon = Icons.Rounded.Hub,
                 trailing = {
@@ -204,78 +203,34 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MetricTile("Détectés", "${state.peers.size}", emphasized = state.peers.isNotEmpty(), modifier = Modifier.weight(1f))
-                    MetricTile("Actifs", "${state.connectedDirectCount}", emphasized = state.connectedDirectCount > 0, modifier = Modifier.weight(1f))
-                    MetricTile("Mesh", "${state.reachableTotalCount}", emphasized = state.reachableTotalCount > 0, modifier = Modifier.weight(1f))
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MonochromeStatusBadge(
-                        label = "RFCOMM : ${rfcommStatus.frenchLabel}",
-                        tone = technologyStatusTone(rfcommStatus),
-                        modifier = Modifier.weight(1f),
-                    )
-                    MonochromeStatusBadge(
-                        label = "BLE : ${bleStatus.frenchLabel}",
-                        tone = technologyStatusTone(bleStatus),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Moteur audio : ${state.diagnosticsSnapshot.audioPipelineState} • Opus ${state.settings.audioQuality.targetBitrateBps / 1000}k",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AmoledPalette.TextLight,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MeasuredTrafficPulseIndicator(
-                        isTrafficActive = state.isTrafficActive,
-                        totalBytes = state.totalMeasuredTrafficBytes,
-                    )
+                    MetricTile("À proximité", "${state.peers.size}", emphasized = state.peers.isNotEmpty(), modifier = Modifier.weight(1f))
+                    MetricTile("Connectés", "${state.connectedDirectCount}", emphasized = state.connectedDirectCount > 0, modifier = Modifier.weight(1f))
                 }
             }
         }
 
-        // 5. Direct Relay Shortcut Card
-        item(key = "home_relay_toggle") {
+        // 5. Quick Actions Card
+        item(key = "home_quick_actions") {
             ModernSectionCard(
-                title = "Relais Mesh",
-                subtitle = when {
-                    state.relayState.relayAdvertisingAvailable -> "Actif • ${state.relayState.packetsForwarded} paquets relayés"
-                    state.relayState.userConsentEnabled -> "Autorisé • en attente de liaisons"
-                    else -> "Désactivé — activez pour relayer entre appareils hors portée"
-                },
-                icon = Icons.Rounded.Router,
-                trailing = {
-                    MonochromeSwitch(
-                        checked = state.relayState.userConsentEnabled,
-                        onCheckedChange = onSetRelayEnabled,
-                    )
-                },
+                modifier = Modifier.staggeredEntrance(2),
+                title = "Actions rapides",
+                subtitle = "Appels et messages hors ligne par Bluetooth",
+                icon = Icons.Rounded.Bluetooth,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     PrimaryActionButton(
-                        text = if (isScanning) "Arrêter scan" else "Scanner",
+                        text = if (isScanning) "Arrêter" else "Rechercher",
                         onClick = if (isScanning) onStopDiscovery else onStartDiscovery,
                         icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
                         modifier = Modifier.weight(1f),
                     )
                     SecondaryActionButton(
-                        text = if (preferredDialPeer != null) "Appeler" else "Appareils",
+                        text = if (preferredDialPeer != null) "Appeler" else "Contacts",
                         onClick = {
-                            if (preferredDialPeer != null) onCallPeer(preferredDialPeer) else onNavigateToDevices()
+                            if (preferredDialPeer != null) onCallPeer(preferredDialPeer) else onNavigateToContacts()
                         },
                         icon = Icons.Rounded.Call,
                         highContrastBorder = preferredDialPeer != null,
@@ -287,95 +242,35 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     SecondaryActionButton(
-                        text = "Appareils",
-                        onClick = onNavigateToDevices,
-                        icon = Icons.Rounded.Hub,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SecondaryActionButton(
-                        text = "Diagnostics",
-                        onClick = onNavigateToDiagnostics,
-                        icon = Icons.Rounded.MonitorHeart,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SecondaryActionButton(
-                        text = "Technologies BT",
-                        onClick = onNavigateToBluetooth,
-                        icon = Icons.Rounded.Bluetooth,
+                        text = "Contacts",
+                        onClick = onNavigateToContacts,
+                        icon = Icons.Rounded.Contacts,
                         modifier = Modifier.weight(1f),
                     )
                     SecondaryActionButton(
                         text = "Rendre visible",
                         onClick = onRequestDiscoverable,
-                        icon = Icons.Rounded.Router,
+                        icon = Icons.Rounded.Bluetooth,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
         }
 
-        // 6. Elegant Empty State when no devices are nearby
+        // 6. Elegant Empty State when no contacts are nearby
         if (state.peers.isEmpty()) {
             item(key = "home_empty_peers") {
                 ModernSectionCard(
-                    title = "Aucun appareil à proximité",
+                    modifier = Modifier.staggeredEntrance(3),
+                    title = "Aucun contact à proximité",
                     subtitle = "Portée directe Bluetooth ~10–30 m",
                     icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
                 ) {
                     Text(
-                        text = "Pour démarrer, rendez le second appareil visible dans DialMesh puis appuyez sur Scanner. Aucun appareil fictif n'est affiché.",
+                        text = "Pour démarrer, rendez le second appareil visible dans DialMesh puis appuyez sur Scanner. Aucun contact fictif n'est affiché.",
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
-                }
-            }
-        }
-
-        // 7. Last Activity (collapsible)
-        item(key = "home_last_activity") {
-            ExpandableSectionCard(
-                title = "Dernière activité",
-                subtitle = lastEvent?.let { "${it.tag} : ${it.message}" } ?: "Aucune activité enregistrée",
-                icon = Icons.Rounded.Timeline,
-                initiallyExpanded = false,
-            ) {
-                val events = state.recentLogs.takeLast(6).reversed()
-                if (events.isEmpty()) {
-                    Text(
-                        text = "Aucun événement technique pour le moment.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AmoledPalette.TextSecondary,
-                    )
-                } else {
-                    events.forEach { entry ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = entry.tag,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AmoledPalette.TextPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = entry.message,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AmoledPalette.TextSecondary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
                 }
             }
         }

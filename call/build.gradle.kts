@@ -31,8 +31,6 @@ dependencies {
     implementation(project(":codec"))
     implementation(project(":audio"))
     implementation(project(":bluetooth"))
-    implementation(project(":routing"))
-    implementation(project(":relay"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.service)

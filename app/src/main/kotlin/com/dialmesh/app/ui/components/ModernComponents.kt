@@ -5,10 +5,18 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -33,11 +41,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -63,6 +77,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.dialmesh.app.ui.theme.AmoledPalette
 import com.dialmesh.app.ui.theme.DialMeshMotion
@@ -105,6 +120,22 @@ fun DialMeshMonochromeLogo(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
 ) {
+    val reduceMotion = LocalReduceMotion.current
+    val pulse = if (!reduceMotion) {
+        val transition = rememberInfiniteTransition(label = "logoBreath")
+        transition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "logoNodePulse",
+        ).value
+    } else {
+        0.85f
+    }
+
     Box(
         modifier = modifier
             .size(size)
@@ -124,12 +155,12 @@ fun DialMeshMonochromeLogo(
             drawLine(AmoledPalette.TextSecondary, topLeft, topRight, strokeWidth = 2.2f, cap = StrokeCap.Round)
             drawLine(AmoledPalette.TextSecondary, topLeft, bottom, strokeWidth = 2.2f, cap = StrokeCap.Round)
             drawLine(AmoledPalette.TextSecondary, topRight, bottom, strokeWidth = 2.2f, cap = StrokeCap.Round)
-            drawLine(AmoledPalette.TextPrimary, center, bottom, strokeWidth = 2.0f, cap = StrokeCap.Round)
+            drawLine(AmoledPalette.TextPrimary.copy(alpha = 0.7f + 0.3f * pulse), center, bottom, strokeWidth = 2.0f, cap = StrokeCap.Round)
 
             drawCircle(AmoledPalette.TextPrimary, radius = w * 0.10f, center = topLeft)
             drawCircle(AmoledPalette.TextPrimary, radius = w * 0.10f, center = topRight)
             drawCircle(AmoledPalette.TextPrimary, radius = w * 0.11f, center = bottom)
-            drawCircle(AmoledPalette.TextSecondary, radius = w * 0.065f, center = center)
+            drawCircle(AmoledPalette.TextPrimary.copy(alpha = pulse), radius = w * (0.065f + 0.02f * pulse), center = center)
         }
     }
 }
@@ -151,24 +182,50 @@ fun ModernSectionCard(
         animationSpec = tween(if (reduceMotion) 1 else DialMeshMotion.MEDIUM_MS),
         label = "cardBorderColor",
     )
+    val animatedContainer by animateColorAsState(
+        targetValue = containerColor,
+        animationSpec = tween(if (reduceMotion) 1 else DialMeshMotion.MEDIUM_MS),
+        label = "cardContainerColor",
+    )
+    val glassShape = RoundedCornerShape(28.dp)
     Card(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(
-                animationSpec = tween(
-                    durationMillis = if (reduceMotion) 1 else DialMeshMotion.MEDIUM_MS,
-                    easing = FastOutSlowInEasing,
+                animationSpec = if (reduceMotion) {
+                    tween(1)
+                } else {
+                    spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    )
+                },
+            ),
+        shape = glassShape,
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        border = BorderStroke(
+            width = 0.85.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    if (borderColor == AmoledPalette.SubtleBorder) AmoledPalette.GlassBorderTop else animatedBorder,
+                    AmoledPalette.GlassBorderBottom,
                 ),
             ),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, animatedBorder),
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            animatedContainer.copy(alpha = 0.92f),
+                            AmoledPalette.GlassSurfaceBottom.copy(alpha = 0.96f),
+                        ),
+                    ),
+                )
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (title != null) {
@@ -245,7 +302,14 @@ fun ExpandableSectionCard(
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(if (reduceMotion) 1 else DialMeshMotion.FAST_MS),
+        animationSpec = if (reduceMotion) {
+            tween(1)
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
+            )
+        },
         label = "chevronRotation",
     )
     val toggle = rememberHapticClick { expanded = !expanded }
@@ -436,15 +500,32 @@ fun PrimaryActionButton(
         interactionSource = interactionSource,
         modifier = modifier
             .heightIn(min = 48.dp)
-            .tactilePressScale(interactionSource, enabled),
-        shape = RoundedCornerShape(14.dp),
+            .tactilePressScale(interactionSource, enabled)
+            .clip(CircleShape)
+            .background(
+                brush = if (enabled) {
+                    Brush.verticalGradient(
+                        colors = listOf(AmoledPalette.Accent, AmoledPalette.AccentDeep),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors = listOf(AmoledPalette.DisabledSurface, AmoledPalette.DisabledSurface),
+                    )
+                },
+            ),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = AmoledPalette.TextPrimary,
-            contentColor = AmoledPalette.PureBlack,
-            disabledContainerColor = AmoledPalette.DisabledSurface,
+            containerColor = Color.Transparent,
+            contentColor = Color.White,
+            disabledContainerColor = Color.Transparent,
             disabledContentColor = AmoledPalette.DisabledContent,
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        border = if (enabled) {
+            BorderStroke(0.75.dp, Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x11FFFFFF))))
+        } else {
+            null
+        },
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -472,17 +553,22 @@ fun SecondaryActionButton(
         modifier = modifier
             .heightIn(min = 48.dp)
             .tactilePressScale(interactionSource, enabled),
-        shape = RoundedCornerShape(14.dp),
+        shape = CircleShape,
         border = BorderStroke(
-            width = 1.dp,
-            color = when {
-                !enabled -> AmoledPalette.SubtleBorder
-                highContrastBorder -> AmoledPalette.TextPrimary
-                else -> AmoledPalette.StrongBorder
-            },
+            width = 0.8.dp,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    when {
+                        !enabled -> AmoledPalette.SubtleBorder
+                        highContrastBorder -> AmoledPalette.GlassPillBorder
+                        else -> AmoledPalette.GlassBorderTop
+                    },
+                    AmoledPalette.GlassBorderBottom,
+                ),
+            ),
         ),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = AmoledPalette.SecondarySurface,
+            containerColor = AmoledPalette.GlassSurfaceTop.copy(alpha = 0.72f),
             contentColor = AmoledPalette.TextPrimary,
             disabledContainerColor = AmoledPalette.CardBlack,
             disabledContentColor = AmoledPalette.DisabledContent,
@@ -591,10 +677,10 @@ fun MonochromeSwitch(
         enabled = enabled,
         modifier = modifier,
         colors = SwitchDefaults.colors(
-            checkedThumbColor = AmoledPalette.PureBlack,
-            checkedTrackColor = AmoledPalette.TextPrimary,
-            checkedBorderColor = AmoledPalette.TextPrimary,
-            uncheckedThumbColor = AmoledPalette.TextSecondary,
+            checkedThumbColor = Color.White,
+            checkedTrackColor = AmoledPalette.Accent,
+            checkedBorderColor = AmoledPalette.Accent,
+            uncheckedThumbColor = AmoledPalette.TextLight,
             uncheckedTrackColor = AmoledPalette.SecondarySurface,
             uncheckedBorderColor = AmoledPalette.StrongBorder,
             disabledCheckedThumbColor = AmoledPalette.DisabledContent,
@@ -612,11 +698,17 @@ fun MetricTile(
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
 ) {
+    val reduceMotion = LocalReduceMotion.current
+    val borderColor by animateColorAsState(
+        targetValue = if (emphasized) AmoledPalette.StrongBorder else AmoledPalette.SubtleBorder,
+        animationSpec = tween(if (reduceMotion) 1 else DialMeshMotion.MEDIUM_MS),
+        label = "metricBorder",
+    )
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
         color = AmoledPalette.SecondarySurface,
-        border = BorderStroke(1.dp, if (emphasized) AmoledPalette.StrongBorder else AmoledPalette.SubtleBorder),
+        border = BorderStroke(1.dp, borderColor),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -629,14 +721,27 @@ fun MetricTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (emphasized) AmoledPalette.TextPrimary else AmoledPalette.TextPrimary.copy(alpha = 0.92f),
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            AnimatedContent(
+                targetState = value,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+                    } else {
+                        (fadeIn(tween(DialMeshMotion.FAST_MS)) + slideInVertically(tween(DialMeshMotion.FAST_MS)) { it / 2 }) togetherWith
+                            (fadeOut(tween(DialMeshMotion.FAST_MS)) + slideOutVertically(tween(DialMeshMotion.FAST_MS)) { -it / 2 })
+                    }
+                },
+                label = "metricValue",
+            ) { animatedValue ->
+                Text(
+                    text = animatedValue,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (emphasized) AmoledPalette.TextPrimary else AmoledPalette.TextPrimary.copy(alpha = 0.92f),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -686,6 +791,109 @@ fun RealAudioActivityMeter(
                     .height(6.dp)
                     .clip(RoundedCornerShape(50))
                     .background(AmoledPalette.TextPrimary),
+            )
+        }
+    }
+}
+
+/**
+ * Liquid Glass 3-dots overflow button with a spinning gear icon when opened.
+ */
+@Composable
+fun SettingsOverflowMenuButton(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    var expanded by remember { mutableStateOf(false) }
+    var spinCount by remember { mutableStateOf(0) }
+    val gearRotation by animateFloatAsState(
+        targetValue = if (reduceMotion) 0f else spinCount * 180f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow,
+        ),
+        label = "settingsGearSpin",
+    )
+
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            spinCount += 1
+        }
+    }
+
+    Box(modifier = modifier) {
+        Surface(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .clickable(onClick = rememberHapticClick { expanded = true }),
+            shape = CircleShape,
+            color = Color.Transparent,
+            border = BorderStroke(
+                width = 0.85.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        AmoledPalette.GlassBorderTop,
+                        AmoledPalette.GlassBorderBottom,
+                    ),
+                ),
+            ),
+            shadowElevation = 4.dp,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                AmoledPalette.GlassSurfaceTop.copy(alpha = 0.92f),
+                                AmoledPalette.GlassSurfaceBottom.copy(alpha = 0.96f),
+                            ),
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = "Plus d'options",
+                    tint = AmoledPalette.TextPrimary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            offset = DpOffset(0.dp, 8.dp),
+            shape = RoundedCornerShape(20.dp),
+            containerColor = AmoledPalette.CardBlack,
+            border = BorderStroke(0.85.dp, AmoledPalette.GlassBorderTop),
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "Paramètres",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = AmoledPalette.TextPrimary,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = null,
+                        tint = AmoledPalette.Accent,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rotate(gearRotation),
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onOpenSettings()
+                },
             )
         }
     }

@@ -10,46 +10,57 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.dialmesh.app.R
 import com.dialmesh.storage.AnimationIntensity
 import com.dialmesh.storage.ThemeMode
 
 /**
- * DialMesh 3.0 Ultimate AMOLED Monochrome palette.
+ * DialMesh Liquid Glass Palette (iOS 27 / One UI 9 aesthetic).
  *
- * Strictly zero chromatic accents and zero colored gradients:
- * - Pure AMOLED Black: #000000
- * - Secondary Black:   #080808
- * - Cards:             #101010
- * - Surfaces:          #171717
- * - Borders:           #252525
- * - White:             #FFFFFF
- * - Light Gray:        #BDBDBD
- * - Secondary Gray:    #858585
+ * Deep OLED obsidian base with translucent frosted-glass surfaces,
+ * specular top-edge highlights, and luminous sapphire-blue accents.
  */
 object AmoledPalette {
-    val PureBlack = Color(0xFF000000)
-    val SecondaryBlack = Color(0xFF080808)
-    val CardBlack = Color(0xFF101010)
-    val SecondarySurface = Color(0xFF171717)
-    val ElevatedSurface = Color(0xFF1E1E1E)
-    val SubtleBorder = Color(0xFF252525)
-    val StrongBorder = Color(0xFF3D3D3D)
+    val PureBlack = Color(0xFF03050A)
+    val SecondaryBlack = Color(0xCC121826)
+    val CardBlack = Color(0xFF121722)
+    val SecondarySurface = Color(0xFF1C2434)
+    val ElevatedSurface = Color(0xFF253046)
+    val SubtleBorder = Color(0xFF283347)
+    val StrongBorder = Color(0xFF3E4E6B)
 
-    val TextPrimary = Color(0xFFFFFFFF)
-    val TextLight = Color(0xFFBDBDBD)
-    val TextSecondary = Color(0xFF858585)
-    val TextMuted = Color(0xFF666666)
+    val Accent = Color(0xFF2F9BFF)
+    val AccentDeep = Color(0xFF0066FF)
+    val AccentSubtle = Color(0xFF153054)
 
-    val DisabledSurface = Color(0xFF141414)
-    val DisabledContent = Color(0xFF4D4D4D)
+    // Liquid Glass specular & frosted tokens
+    val GlassSurfaceTop = Color(0xFF1C2434)
+    val GlassSurfaceBottom = Color(0xFF101520)
+    val GlassBorderTop = Color(0x4DFFFFFF)
+    val GlassBorderBottom = Color(0x14FFFFFF)
+    val GlassPillTop = Color(0x4D3898FF)
+    val GlassPillBottom = Color(0x240A84FF)
+    val GlassPillBorder = Color(0x667CC4FF)
+    val AmbientGlow = Color(0x241B4B8A)
 
-    val IconPrimary = Color(0xFFFFFFFF)
-    val IconSecondary = Color(0xFFBDBDBD)
-    val HighContrastInverse = Color(0xFF000000)
+    val TextPrimary = Color(0xFFF7F9FC)
+    val TextLight = Color(0xFFD0D9E8)
+    val TextSecondary = Color(0xFF8C98AE)
+    val TextMuted = Color(0xFF5D687D)
+
+    val DisabledSurface = Color(0xFF131822)
+    val DisabledContent = Color(0xFF4B5568)
+
+    val IconPrimary = Color(0xFFF7F9FC)
+    val IconSecondary = Color(0xFF9EAAC0)
+    val HighContrastInverse = Color(0xFFFFFFFF)
 }
 
 val LocalHapticsEnabled = staticCompositionLocalOf { true }
@@ -57,9 +68,9 @@ val LocalReduceMotion = staticCompositionLocalOf { false }
 val LocalAnimationIntensity = staticCompositionLocalOf { AnimationIntensity.NORMAL }
 
 private val DialMeshAmoledColorScheme = darkColorScheme(
-    primary = AmoledPalette.TextPrimary,
+    primary = AmoledPalette.Accent,
     onPrimary = AmoledPalette.PureBlack,
-    primaryContainer = AmoledPalette.ElevatedSurface,
+    primaryContainer = AmoledPalette.AccentSubtle,
     onPrimaryContainer = AmoledPalette.TextPrimary,
     secondary = AmoledPalette.TextLight,
     onSecondary = AmoledPalette.PureBlack,
@@ -82,83 +93,118 @@ private val DialMeshAmoledColorScheme = darkColorScheme(
     surfaceContainerHighest = AmoledPalette.ElevatedSurface,
     outline = AmoledPalette.SubtleBorder,
     outlineVariant = AmoledPalette.SecondarySurface,
-    error = AmoledPalette.TextPrimary,
+    error = Color(0xFFF87171),
     onError = AmoledPalette.PureBlack,
-    errorContainer = AmoledPalette.ElevatedSurface,
-    onErrorContainer = AmoledPalette.TextPrimary,
+    errorContainer = Color(0xFF3B1B22),
+    onErrorContainer = Color(0xFFFECACA),
+)
+
+@OptIn(ExperimentalTextApi::class)
+private val GoogleCleanFontFamily = FontFamily(
+    Font(
+        resId = R.font.google_sans_like,
+        weight = FontWeight.Light,
+        variationSettings = FontVariation.Settings(FontVariation.weight(300)),
+    ),
+    Font(
+        resId = R.font.google_sans_like,
+        weight = FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+    ),
+    Font(
+        resId = R.font.google_sans_like,
+        weight = FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+    ),
+    Font(
+        resId = R.font.google_sans_like,
+        weight = FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600)),
+    ),
+    Font(
+        resId = R.font.google_sans_like,
+        weight = FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700)),
+    ),
 )
 
 private val DialMeshAmoledTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.Light,
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = 40.sp,
+        lineHeight = 46.sp,
+        letterSpacing = (-1.0).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.4).sp,
+        fontFamily = GoogleCleanFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.9).sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.2).sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.4).sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        letterSpacing = (-0.25).sp,
     ),
     titleSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
+        letterSpacing = (-0.1).sp,
     ),
     bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 15.sp,
         lineHeight = 22.sp,
+        letterSpacing = (-0.1).sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 14.sp,
         lineHeight = 20.sp,
+        letterSpacing = (-0.05).sp,
     ),
     bodySmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.sp,
-        lineHeight = 17.sp,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
     ),
     labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.1.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.1).sp,
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 16.sp,
+        letterSpacing = 0.1.sp,
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
+        fontFamily = GoogleCleanFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.3.sp,
+        letterSpacing = 0.2.sp,
     ),
 )
 

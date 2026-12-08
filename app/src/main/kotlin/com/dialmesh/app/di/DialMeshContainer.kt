@@ -1,8 +1,11 @@
 package com.dialmesh.app.di
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.content.ContextCompat
 import com.dialmesh.audio.AudioCaptureEngine
 import com.dialmesh.audio.AudioPlatformAdapter
@@ -40,16 +43,10 @@ import com.dialmesh.call.CallControllerConfig
 import com.dialmesh.call.DialMeshForegroundService
 import com.dialmesh.call.DialMeshServiceRuntimeBridge
 import com.dialmesh.codec.VoiceCodecFactory
-import com.dialmesh.diagnostics.DiagnosticsCollector
 import com.dialmesh.diagnostics.InMemoryLogger
 import com.dialmesh.messaging.InMemoryMessageStore
 import com.dialmesh.messaging.MessagingEngine
 import com.dialmesh.messaging.SqliteMessageStore
-import com.dialmesh.relay.AndroidRelayBatteryMonitor
-import com.dialmesh.relay.BatteryStatusSnapshot
-import com.dialmesh.relay.RelayBatteryMonitor
-import com.dialmesh.relay.RelayEngine
-import com.dialmesh.routing.MeshRouter
 import com.dialmesh.security.DialMeshSecurityManager
 import com.dialmesh.security.SoftwareMasterKeyWrapper
 import com.dialmesh.storage.ConnectionHistoryEventType
@@ -69,18 +66,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.io.Closeable
 
 /**
- * Application-scoped dependency graph for DialMesh 2.0 wiring all 10 domain/infrastructure modules
+ * Application-scoped dependency graph for DialMesh wiring all domain/infrastructure modules
  * including multi-technology Bluetooth (Classic RFCOMM + BLE Advertising + BLE GATT + Hardware Inspector)
  * with zero circular dependencies and zero simulated devices in production.
  */
 class DialMeshContainer(
     val logger: InMemoryLogger,
-    val diagnostics: DiagnosticsCollector,
     val settingsRepository: SettingsRepository,
     val trustedPeerStore: TrustedPeerStore,
     val peerProfileStore: PeerLocalProfileStore,
@@ -90,8 +85,6 @@ class DialMeshContainer(
     val transport: RfcommTransport,
     val connectionManager: BluetoothConnectionManager,
     val transportManager: BluetoothTransportManager,
-    val meshRouter: MeshRouter,
-    val relayEngine: RelayEngine,
     val audioSessionManager: AudioSessionManager,
     val audioCaptureEngine: AudioCaptureEngine,
     val audioPlaybackEngine: AudioPlaybackEngine,
@@ -108,15 +101,11 @@ class DialMeshContainer(
             runCatching { securityManager.syncLocalMetadataToStore() }
         }
 
-        // Propagate user settings reactively across logging, Bluetooth, BLE advertising, and sound policy
+        // Propagate user settings reactively across Bluetooth, BLE advertising, and sound policy
         appScope.launch {
             settingsRepository.settings.collect { current ->
-                logger.setVerboseEnabled(current.verboseDiagnosticsEnabled)
                 soundPolicy.setSoundNotificationsEnabled(current.soundNotificationsEnabled)
-                connectionManager.setLocalDisplayName(current.displayName)
-                connectionManager.setMaxSimultaneousConnections(
-                    maxOf(current.maxRelayConnections, 2),
-                )
+                connectionManager.setLocalDisplayName(localBluetoothDisplayName)
                 if (!current.bleDiscoveryEnabled) {
                     transportManager.bleAdvertisingTransport.stop()
                 } else if (transport.isEnabled && permissionChecker.hasConnectPermission()) {
@@ -169,19 +158,11 @@ class DialMeshContainer(
             }
         }
 
-        // Keep ForegroundService synchronized with active calls & explicit Relay Mode consent on Android
+        // Keep ForegroundService synchronized with active calls on Android
         if (appContextForService != null) {
             appScope.launch {
-                combine(
-                    callController.uiState,
-                    relayEngine.state,
-                    settingsRepository.settings,
-                ) { callSnap, relaySnap, settingsSnap ->
-                    val needsService = callSnap.isCallInProgress ||
-                        (relaySnap.userConsentEnabled && settingsSnap.persistentNotificationsEnabled)
-                    needsService
-                }.collect { shouldRunForeground ->
-                    if (shouldRunForeground) {
+                callController.uiState.collect { callSnap ->
+                    if (callSnap.isCallInProgress) {
                         runCatching { DialMeshForegroundService.startOrSync(appContextForService) }
                     } else {
                         runCatching { DialMeshForegroundService.stop(appContextForService) }
@@ -191,12 +172,21 @@ class DialMeshContainer(
         }
     }
 
+    val localBluetoothDisplayName: String
+        get() = resolveBluetoothDeviceName(
+            context = appContextForService,
+            permissionChecker = permissionChecker,
+            fallback = settingsRepository.settings.value.displayName,
+        )
+
     fun ensureRfcommServerAndBondedRefresh() {
         ensureBluetoothServicesStarted()
     }
 
     fun ensureBluetoothServicesStarted() {
         if (transport.isEnabled && permissionChecker.hasConnectPermission()) {
+            val localName = localBluetoothDisplayName
+            connectionManager.setLocalDisplayName(localName)
             connectionManager.refreshBondedDevices()
             connectionManager.startServer()
             val settings = settingsRepository.settings.value
@@ -204,8 +194,8 @@ class DialMeshContainer(
             if (settings.bleDiscoveryEnabled) {
                 transportManager.startAvailableServices(
                     localNodeIdHex = securityManager.localIdentity.nodeIdHex,
-                    displayName = settings.displayName,
-                    relayAvailable = relayEngine.state.value.relayAdvertisingAvailable,
+                    displayName = localName,
+                    relayAvailable = false,
                     activeConnections = btSnap.connectedPeers.size,
                     maxConnections = btSnap.maxSimultaneousConnections,
                 )
@@ -224,21 +214,41 @@ class DialMeshContainer(
         runCatching { callController.close() }
         runCatching { audioCaptureEngine.close() }
         runCatching { audioPlaybackEngine.close() }
-        runCatching { relayEngine.close() }
-        runCatching { meshRouter.close() }
         runCatching { transportManager.close() }
         runCatching { connectionManager.close() }
         runCatching { securityManager.close() }
     }
 
     companion object {
+        @SuppressLint("MissingPermission")
+        internal fun resolveBluetoothDeviceName(
+            context: Context?,
+            permissionChecker: BluetoothPermissionChecker,
+            fallback: String,
+        ): String {
+            if (context != null && permissionChecker.hasConnectPermission()) {
+                val adapterName = runCatching {
+                    context.getSystemService(BluetoothManager::class.java)?.adapter?.name
+                }.getOrNull()?.trim()
+                if (!adapterName.isNullOrBlank()) {
+                    return adapterName
+                }
+            }
+            if (context != null) {
+                val model = Build.MODEL?.trim()
+                if (!model.isNullOrBlank()) {
+                    return model
+                }
+            }
+            return fallback
+        }
+
         fun createProduction(
             context: Context,
             mainActivityClass: Class<*>? = null,
         ): DialMeshContainer {
             val appCtx = context.applicationContext
             val logger = InMemoryLogger(maxEntries = 500, initialVerboseEnabled = false)
-            val diagnostics = DiagnosticsCollector(logger = logger)
             val settingsRepo = DataStoreSettingsRepository(context = appCtx, logger = logger)
             val trustedStore = FileTrustedPeerStore(context = appCtx, logger = logger)
             val peerProfileStore = FilePeerLocalProfileStore(context = appCtx, logger = logger)
@@ -256,13 +266,17 @@ class DialMeshContainer(
                 permissionChecker = permChecker,
             )
 
+            val initialBtName = resolveBluetoothDeviceName(
+                context = appCtx,
+                permissionChecker = permChecker,
+                fallback = settingsRepo.settings.value.displayName,
+            )
             val connectionManager = BluetoothConnectionManager(
                 localNodeId = securityManager.localNodeId,
-                initialDisplayName = settingsRepo.settings.value.displayName,
+                initialDisplayName = initialBtName,
                 transport = transport,
                 config = BluetoothConnectionConfig(),
                 logger = logger,
-                diagnostics = diagnostics,
             )
 
             val hardwareInspector: BluetoothHardwareInspector = AndroidBluetoothHardwareInspector(
@@ -288,23 +302,6 @@ class DialMeshContainer(
                 logger = logger,
             )
 
-            val meshRouter = MeshRouter(
-                localNodeId = securityManager.localNodeId,
-                connectionManager = connectionManager,
-                logger = logger,
-                diagnostics = diagnostics,
-            )
-
-            val relayEngine = RelayEngine(
-                localNodeId = securityManager.localNodeId,
-                settingsRepository = settingsRepo,
-                router = meshRouter,
-                connectionManager = connectionManager,
-                batteryMonitor = AndroidRelayBatteryMonitor(appCtx),
-                logger = logger,
-                diagnostics = diagnostics,
-            )
-
             val audioSession = AudioSessionManager(
                 context = appCtx,
                 allowBluetoothAudioRouting = false,
@@ -318,8 +315,6 @@ class DialMeshContainer(
 
             val callController = CallController(
                 connectionManager = connectionManager,
-                meshRouter = meshRouter,
-                relayEngine = relayEngine,
                 securityManager = securityManager,
                 settingsRepository = settingsRepo,
                 audioCaptureEngine = captureEngine,
@@ -333,7 +328,6 @@ class DialMeshContainer(
                         Manifest.permission.RECORD_AUDIO,
                     ) == PackageManager.PERMISSION_GRANTED
                 },
-                diagnostics = diagnostics,
                 logger = logger,
             )
 
@@ -342,7 +336,6 @@ class DialMeshContainer(
                 trustedPeerStore = trustedStore,
                 settingsRepository = settingsRepo,
                 connectionManager = connectionManager,
-                meshRouter = meshRouter,
                 store = SqliteMessageStore(context = appCtx, logger = logger),
                 isVoiceCallActive = { callController.uiState.value.phase != com.dialmesh.call.CallPhase.IDLE },
                 logger = logger,
@@ -350,13 +343,11 @@ class DialMeshContainer(
 
             DialMeshServiceRuntimeBridge.register(
                 callController = callController,
-                relayEngine = relayEngine,
                 mainActivityClass = mainActivityClass,
             )
 
             return DialMeshContainer(
                 logger = logger,
-                diagnostics = diagnostics,
                 settingsRepository = settingsRepo,
                 trustedPeerStore = trustedStore,
                 peerProfileStore = peerProfileStore,
@@ -366,8 +357,6 @@ class DialMeshContainer(
                 transport = transport,
                 connectionManager = connectionManager,
                 transportManager = transportManager,
-                meshRouter = meshRouter,
-                relayEngine = relayEngine,
                 audioSessionManager = audioSession,
                 audioCaptureEngine = captureEngine,
                 audioPlaybackEngine = playbackEngine,
@@ -388,7 +377,6 @@ class DialMeshContainer(
             allPermissionsGranted: Boolean = true,
         ): DialMeshContainer {
             val logger = InMemoryLogger(maxEntries = 200, initialVerboseEnabled = true)
-            val diagnostics = DiagnosticsCollector(logger = logger)
             val settingsRepo = InMemorySettingsRepository()
             val trustedStore = InMemoryTrustedPeerStore()
             val peerProfileStore = InMemoryPeerLocalProfileStore()
@@ -412,7 +400,6 @@ class DialMeshContainer(
                 initialDisplayName = settingsRepo.settings.value.displayName,
                 transport = transport,
                 logger = logger,
-                diagnostics = diagnostics,
             )
 
             val testHwProfile = LocalBluetoothHardwareProfile(
@@ -442,23 +429,6 @@ class DialMeshContainer(
                 bleAdvertisingTransport = SimulatedBleAdvertisingTransport(supported = true),
                 bleGattTransport = SimulatedBleGattTransport(supported = true),
                 logger = logger,
-            )
-
-            val meshRouter = MeshRouter(
-                localNodeId = securityManager.localNodeId,
-                connectionManager = connectionManager,
-                logger = logger,
-                diagnostics = diagnostics,
-            )
-
-            val relayEngine = RelayEngine(
-                localNodeId = securityManager.localNodeId,
-                settingsRepository = settingsRepo,
-                router = meshRouter,
-                connectionManager = connectionManager,
-                batteryMonitor = RelayBatteryMonitor { BatteryStatusSnapshot(88, isCharging = true) },
-                logger = logger,
-                diagnostics = diagnostics,
             )
 
             val noopPlatform = object : AudioPlatformAdapter {
@@ -507,8 +477,6 @@ class DialMeshContainer(
 
             val callController = CallController(
                 connectionManager = connectionManager,
-                meshRouter = meshRouter,
-                relayEngine = relayEngine,
                 securityManager = securityManager,
                 settingsRepository = settingsRepo,
                 audioCaptureEngine = captureEngine,
@@ -521,7 +489,6 @@ class DialMeshContainer(
                     handshakeTimeoutMs = 3_000L,
                     outgoingRingTimeoutMs = 5_000L,
                 ),
-                diagnostics = diagnostics,
                 logger = logger,
             )
 
@@ -530,7 +497,6 @@ class DialMeshContainer(
                 trustedPeerStore = trustedStore,
                 settingsRepository = settingsRepo,
                 connectionManager = connectionManager,
-                meshRouter = meshRouter,
                 store = InMemoryMessageStore(),
                 isVoiceCallActive = { callController.uiState.value.phase != com.dialmesh.call.CallPhase.IDLE },
                 logger = logger,
@@ -538,7 +504,6 @@ class DialMeshContainer(
 
             return DialMeshContainer(
                 logger = logger,
-                diagnostics = diagnostics,
                 settingsRepository = settingsRepo,
                 trustedPeerStore = trustedStore,
                 peerProfileStore = peerProfileStore,
@@ -548,8 +513,6 @@ class DialMeshContainer(
                 transport = transport,
                 connectionManager = connectionManager,
                 transportManager = transportManager,
-                meshRouter = meshRouter,
-                relayEngine = relayEngine,
                 audioSessionManager = audioSession,
                 audioCaptureEngine = captureEngine,
                 audioPlaybackEngine = playbackEngine,

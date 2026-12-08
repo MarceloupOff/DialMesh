@@ -1,4 +1,4 @@
-package com.dialmesh.call
+﻿package com.dialmesh.call
 
 import android.content.pm.ServiceInfo
 import com.dialmesh.audio.AudioCaptureEngine
@@ -17,12 +17,8 @@ import com.dialmesh.bluetooth.BluetoothConnectionManager
 import com.dialmesh.bluetooth.SimulatedLinkImpairment
 import com.dialmesh.bluetooth.SimulatedRfcommNetwork
 import com.dialmesh.codec.VoiceCodecFactory
-import com.dialmesh.diagnostics.DiagnosticsCollector
 import com.dialmesh.diagnostics.InMemoryLogger
 import com.dialmesh.protocol.NodeId
-import com.dialmesh.relay.RelayEngine
-import com.dialmesh.routing.MeshRouter
-import com.dialmesh.routing.MeshRouterConfig
 import com.dialmesh.security.DialMeshSecurityManager
 import com.dialmesh.security.SecurityLevel
 import com.dialmesh.security.SoftwareMasterKeyWrapper
@@ -177,174 +173,6 @@ class CallModuleTest {
         }
     }
 
-    // ---- TEST B: 3 Phones Multi-Hop Relayed Call (A <-> Relay B <-> C) ----
-
-    @Test
-    fun testB_threePhonesRelayed_phoneACallsPhoneCViaConsentedRelayB_relayNeverRingsOrOpensMic(): Unit = runBlocking {
-        val rfcommNet = SimulatedRfcommNetwork()
-        val phoneA = VirtualPhoneRig.create(rfcommNet, "AA:00:00:00:00:11", "Alice-A", toneFreqHz = 400.0)
-        val relayB = VirtualPhoneRig.create(rfcommNet, "BB:00:00:00:00:22", "Relay-B", toneFreqHz = 500.0)
-        val phoneC = VirtualPhoneRig.create(rfcommNet, "CC:00:00:00:00:33", "Charlie-C", toneFreqHz = 700.0)
-
-        try {
-            // Physically isolate Phone A and Phone C (out of direct Bluetooth range!)
-            rfcommNet.setLinkImpairment(
-                phoneA.btAddress,
-                phoneC.btAddress,
-                SimulatedLinkImpairment(reachable = false),
-            )
-            rfcommNet.bondPair(phoneA.btAddress, relayB.btAddress)
-            rfcommNet.bondPair(relayB.btAddress, phoneC.btAddress)
-
-            // Enable explicit user consent for Relay Mode on Phone B ONLY
-            relayB.relayEngine.setRelayModeEnabled(true)
-            assertTrue(relayB.settingsRepo.settings.value.relayModeEnabled)
-
-            // Connect RFCOMM links A <-> B and B <-> C
-            assertTrue(phoneA.btManager.connectToAddress(relayB.btAddress).isSuccess)
-            assertTrue(phoneC.btManager.connectToAddress(relayB.btAddress).isSuccess)
-
-            // Exchange route advertisements through Relay B so A learns 2-hop route to C and C learns 2-hop route to A
-            relayB.router.broadcastRouteAdvertisements()
-            awaitCondition("A and C learn 2-hop route via Relay B") {
-                phoneA.router.resolveRoute(phoneC.nodeId)?.hopCount == 2 &&
-                    phoneC.router.resolveRoute(phoneA.nodeId)?.hopCount == 2
-            }
-
-            // Phone A places E2EE voice call to Phone C (across untrusted Relay B!)
-            assertTrue(phoneA.callController.startOutgoingCall(targetNodeId = phoneC.nodeId))
-
-            awaitCondition("Phone C rings via Relay B") {
-                phoneC.callController.uiState.value.phase == CallPhase.INCOMING_RINGING
-            }
-
-            // CRITICAL PRIVACY VERIFICATION ON RELAY B:
-            // Relay B MUST stay IDLE, MUST NOT ring, and MUST NEVER activate its microphone or audio playback!
-            assertEquals(CallPhase.IDLE, relayB.callController.uiState.value.phase)
-            assertFalse("Relay B microphone must NEVER open", relayB.audioCapture.isCapturing)
-            assertFalse("Relay B speaker/playback must NEVER open", relayB.audioPlayback.isPlaying)
-            assertEquals(0, relayB.captureSessionsOpened.get())
-
-            // Phone C accepts -> full 2-hop E2EE bidirectional Opus/ADPCM audio flows A <-> B <-> C!
-            assertTrue(phoneC.callController.acceptIncomingCall())
-            awaitCondition("A and C enter ACTIVE_CALL over 2-hop relay") {
-                phoneA.callController.uiState.value.phase == CallPhase.ACTIVE_CALL &&
-                    phoneC.callController.uiState.value.phase == CallPhase.ACTIVE_CALL
-            }
-
-            // Verify UI state on A and C accurately reports 2 hops / 1 relay via B
-            assertEquals(2, phoneA.callController.uiState.value.hopCount)
-            assertEquals(1, phoneA.callController.uiState.value.relayCount)
-            assertEquals(listOf(relayB.nodeId, phoneC.nodeId), phoneA.callController.uiState.value.activeRoutePath)
-            assertEquals(2, phoneC.callController.uiState.value.hopCount)
-            assertEquals(1, phoneC.callController.uiState.value.relayCount)
-
-            // Verify bidirectional encrypted voice frames arrive & decode at both A and C while B forwards opaquely
-            awaitCondition("Encrypted voice frames relayed through B and decoded at A and C") {
-                phoneA.nonSilentPlayoutFrames.get() >= 5 &&
-                    phoneC.nonSilentPlayoutFrames.get() >= 5 &&
-                    relayB.relayEngine.state.value.packetsForwarded >= 10L
-            }
-
-            // Re-verify Relay B NEVER touched microphone during active relayed call
-            assertEquals(CallPhase.IDLE, relayB.callController.uiState.value.phase)
-            assertEquals(0, relayB.captureSessionsOpened.get())
-            assertTrue(relayB.relayEngine.state.value.activeRelayedSessions.isNotEmpty())
-
-            phoneC.callController.hangUp()
-            awaitCondition("Relayed call ends cleanly on both A and C") {
-                phoneA.callController.uiState.value.phase == CallPhase.ENDED &&
-                    phoneC.callController.uiState.value.phase == CallPhase.ENDED
-            }
-        } finally {
-            phoneA.close()
-            relayB.close()
-            phoneC.close()
-            rfcommNet.close()
-        }
-    }
-
-    // ---- TEST C: Loss of Relay B Mid-Call -> Failover to Alternate Relay D & Clean Isolation Timeout ----
-
-    @Test
-    fun testC_lossOfRelayBMidCall_failsOverToAlternateRelayD_andHandlesTotalIsolationCleanly(): Unit = runBlocking {
-        val rfcommNet = SimulatedRfcommNetwork()
-        val fastConfig = CallControllerConfig(
-            reconnectGraceTimeoutMs = 1_500L,
-            telemetryIntervalMs = 200L,
-            routeDiscoveryPollIntervalMs = 100L,
-        )
-        val phoneA = VirtualPhoneRig.create(rfcommNet, "AA:00:00:00:01:01", "Alice-A", 420.0, fastConfig)
-        val relayB = VirtualPhoneRig.create(rfcommNet, "BB:00:00:00:01:02", "Relay-B", 500.0, fastConfig)
-        val relayD = VirtualPhoneRig.create(rfcommNet, "DD:00:00:00:01:04", "Relay-D", 550.0, fastConfig)
-        val phoneC = VirtualPhoneRig.create(rfcommNet, "CC:00:00:00:01:03", "Charlie-C", 680.0, fastConfig)
-
-        try {
-            // Diamond topology: A--B--C and A--D--C; A<->C and B<->D out of direct range
-            rfcommNet.setLinkImpairment(phoneA.btAddress, phoneC.btAddress, SimulatedLinkImpairment(reachable = false))
-            rfcommNet.setLinkImpairment(relayB.btAddress, relayD.btAddress, SimulatedLinkImpairment(reachable = false))
-
-            relayB.relayEngine.setRelayModeEnabled(true)
-            relayD.relayEngine.setRelayModeEnabled(true)
-
-            assertTrue(phoneA.btManager.connectToAddress(relayB.btAddress).isSuccess)
-            assertTrue(phoneC.btManager.connectToAddress(relayB.btAddress).isSuccess)
-            assertTrue(phoneA.btManager.connectToAddress(relayD.btAddress).isSuccess)
-            assertTrue(phoneC.btManager.connectToAddress(relayD.btAddress).isSuccess)
-
-            relayB.router.broadcastRouteAdvertisements()
-            relayD.router.broadcastRouteAdvertisements()
-            awaitCondition("A and C have multi-hop route before dialing") {
-                phoneA.router.resolveRoute(phoneC.nodeId) != null &&
-                    phoneC.router.resolveRoute(phoneA.nodeId) != null
-            }
-
-            // Start active E2EE call between A and C
-            assertTrue(phoneA.callController.startOutgoingCall(phoneC.nodeId))
-            awaitCondition("C rings") { phoneC.callController.uiState.value.phase == CallPhase.INCOMING_RINGING }
-            assertTrue(phoneC.callController.acceptIncomingCall())
-            awaitCondition("Active call established") {
-                phoneA.callController.uiState.value.phase == CallPhase.ACTIVE_CALL &&
-                    phoneC.callController.uiState.value.phase == CallPhase.ACTIVE_CALL
-            }
-
-            // Suddenly drop whichever relay is currently primary (e.g. dropNode on Relay B!)
-            val initialNextHopA = phoneA.router.selectNextHop(phoneC.nodeId)
-            val relayToDrop = if (initialNextHopA == relayD.nodeId) relayD else relayB
-            val survivingRelay = if (relayToDrop === relayB) relayD else relayB
-
-            rfcommNet.dropNode(relayToDrop.btAddress)
-            survivingRelay.router.broadcastRouteAdvertisements()
-
-            // Verify call DOES NOT CRASH and seamlessly fails over to survivingRelay while keeping E2EE session alive!
-            val framesBeforeFailoverAtC = phoneC.nonSilentPlayoutFrames.get()
-            awaitCondition("Route switches to surviving relay and E2EE voice frames keep flowing") {
-                phoneA.router.selectNextHop(phoneC.nodeId) == survivingRelay.nodeId &&
-                    phoneA.callController.uiState.value.phase == CallPhase.ACTIVE_CALL &&
-                    phoneC.nonSilentPlayoutFrames.get() >= framesBeforeFailoverAtC + 5
-            }
-
-            // Now trigger emergency kill switch / drop on the LAST remaining relay -> total isolation!
-            rfcommNet.dropNode(survivingRelay.btAddress)
-
-            // Both endpoints enter RECONNECTING and then cleanly terminate with ROUTE_LOST_TIMEOUT without crashing!
-            awaitCondition("Isolated call cleanly terminates after reconnect grace timeout") {
-                phoneA.callController.uiState.value.phase == CallPhase.ENDED &&
-                    phoneC.callController.uiState.value.phase == CallPhase.ENDED
-            }
-            assertEquals(CallEndReason.ROUTE_LOST_TIMEOUT, phoneA.callController.uiState.value.endReason)
-            assertFalse(phoneA.audioCapture.isCapturing)
-            assertFalse(phoneC.audioCapture.isCapturing)
-        } finally {
-            phoneA.close()
-            relayB.close()
-            relayD.close()
-            phoneC.close()
-            rfcommNet.close()
-        }
-    }
-
-    // ---- TEST D: Unstable Bluetooth Link (Packet Loss + Latency/Jitter) ----
 
     @Test
     fun testD_unstableNetworkWithPacketLossAndJitter_plcFecAndAdaptiveBitrateSustainCallWithoutCrash(): Unit = runBlocking {
@@ -375,7 +203,7 @@ class CallModuleTest {
 
         try {
             assertTrue(phoneA.btManager.connectToAddress(phoneB.btAddress).isSuccess)
-            awaitCondition("Direct route ready") { phoneA.router.resolveRoute(phoneB.nodeId) != null }
+            awaitCondition("Direct link ready") { phoneA.btManager.getConnectedPeer(phoneB.nodeId) != null }
 
             assertTrue(phoneA.callController.startOutgoingCall(phoneB.nodeId))
             awaitCondition("B rings") { phoneB.callController.uiState.value.phase == CallPhase.INCOMING_RINGING }
@@ -425,17 +253,14 @@ class CallModuleTest {
         }
     }
 
-    // ---- Virtual Phone Test Rig (Real Crypto, Real Routing, Real Relay, Real Codec, Simulated RFCOMM + Audio HAL) ----
+    // ---- Virtual Phone Test Rig (Real Crypto, Real Codec, Simulated RFCOMM + Audio HAL) ----
 
     private class VirtualPhoneRig private constructor(
         val btAddress: String,
         val logger: InMemoryLogger,
-        val diagnostics: DiagnosticsCollector,
         val settingsRepo: InMemorySettingsRepository,
         val securityManager: DialMeshSecurityManager,
         val btManager: BluetoothConnectionManager,
-        val router: MeshRouter,
-        val relayEngine: RelayEngine,
         val audioCapture: AudioCaptureEngine,
         val audioPlayback: AudioPlaybackEngine,
         val audioSession: AudioSessionManager,
@@ -448,8 +273,6 @@ class CallModuleTest {
 
         override fun close() {
             runCatching { callController.close() }
-            runCatching { relayEngine.close() }
-            runCatching { router.close() }
             runCatching { btManager.close() }
             runCatching { audioCapture.close() }
             runCatching { audioPlayback.close() }
@@ -466,7 +289,6 @@ class CallModuleTest {
                 initialSettings: DialMeshSettings = DialMeshSettings(displayName = displayName),
             ): VirtualPhoneRig {
                 val logger = InMemoryLogger()
-                val diagnostics = DiagnosticsCollector(logger = logger)
                 val settingsRepo = InMemorySettingsRepository(initialSettings)
                 val keyBlobs = InMemoryKeyBlobStore()
                 val peerStore = InMemoryTrustedPeerStore()
@@ -488,26 +310,8 @@ class CallModuleTest {
                         readInactivityTimeoutMs = 8_000L,
                     ),
                     logger = logger,
-                    diagnostics = diagnostics,
                 )
                 btMgr.startServer()
-
-                val router = MeshRouter(
-                    localNodeId = secMgr.localNodeId,
-                    connectionManager = btMgr,
-                    config = MeshRouterConfig(periodicAdvertisementIntervalMs = 600L),
-                    logger = logger,
-                    diagnostics = diagnostics,
-                )
-
-                val relay = RelayEngine(
-                    localNodeId = secMgr.localNodeId,
-                    settingsRepository = settingsRepo,
-                    router = router,
-                    connectionManager = btMgr,
-                    logger = logger,
-                    diagnostics = diagnostics,
-                )
 
                 val captureOpenedCount = AtomicInteger(0)
                 val nonSilentPlayout = AtomicLong(0L)
@@ -616,8 +420,6 @@ class CallModuleTest {
 
                 val controller = CallController(
                     connectionManager = btMgr,
-                    meshRouter = router,
-                    relayEngine = relay,
                     securityManager = secMgr,
                     settingsRepository = settingsRepo,
                     audioCaptureEngine = captureEngine,
@@ -626,19 +428,15 @@ class CallModuleTest {
                     codecFactory = { cfg -> VoiceCodecFactory.createForTesting(cfg) },
                     recordAudioPermissionChecker = { true },
                     config = callConfig,
-                    diagnostics = diagnostics,
                     logger = logger,
                 )
 
                 return VirtualPhoneRig(
                     btAddress = btAddress,
                     logger = logger,
-                    diagnostics = diagnostics,
                     settingsRepo = settingsRepo,
                     securityManager = secMgr,
                     btManager = btMgr,
-                    router = router,
-                    relayEngine = relay,
                     audioCapture = captureEngine,
                     audioPlayback = playbackEngine,
                     audioSession = sessionMgr,

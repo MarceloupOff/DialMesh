@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft drop shadow for depth -->
+    <group
+        android:translateX="0"
+        android:translateY="1.8">
+        <group
+            android:pivotX="50"
+            android:pivotY="54"
+            android:rotation="0">
+            <path
+                android:fillColor="#26000000"
+                android:pathData="M35.4,35.2 L40.9,35.2 C42.7,35.2 44.2,36.5 44.5,38.2 L45.7,44.3 C46.0,45.8 45.4,47.3 44.2,48.2 L41.4,50.3 C43.7,55.2 47.6,59.1 52.5,61.4 L54.6,58.6 C55.5,57.4 57.0,56.8 58.5,57.1 L64.6,58.3 C66.3,58.6 67.6,60.1 67.6,61.9 L67.6,67.4 C67.6,69.8 65.6,71.8 63.2,71.6 C45.7,70.3 32.5,57.1 31.2,39.6 C31.0,37.2 33.0,35.2 35.4,35.2 Z" />
+        </group>
+    </group>
+
+    <!-- Tilted rounded handset glyph -->
+    <group
+        android:pivotX="50"
+        android:pivotY="54"
+        android:rotation="0">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M35.4,35.2 L40.9,35.2 C42.7,35.2 44.2,36.5 44.5,38.2 L45.7,44.3 C46.0,45.8 45.4,47.3 44.2,48.2 L41.4,50.3 C43.7,55.2 47.6,59.1 52.5,61.4 L54.6,58.6 C55.5,57.4 57.0,56.8 58.5,57.1 L64.6,58.3 C66.3,58.6 67.6,60.1 67.6,61.9 L67.6,67.4 C67.6,69.8 65.6,71.8 63.2,71.6 C45.7,70.3 32.5,57.1 31.2,39.6 C31.0,37.2 33.0,35.2 35.4,35.2 Z" />
+    </group>
+
+    <!-- Bluetooth symbol in top-right -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M58.5,36.5 L71.5,47.5 L65.0,53.0 L65.0,31.0 L71.5,36.5 L58.5,47.5" />
+</vector>

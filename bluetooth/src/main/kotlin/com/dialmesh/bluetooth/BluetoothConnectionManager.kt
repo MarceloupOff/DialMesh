@@ -1,8 +1,6 @@
-package com.dialmesh.bluetooth
+﻿package com.dialmesh.bluetooth
 
 import com.dialmesh.diagnostics.DialMeshLogger
-import com.dialmesh.diagnostics.DiagnosticsCollector
-import com.dialmesh.diagnostics.LinkMetricsSnapshot
 import com.dialmesh.diagnostics.NoOpLogger
 import com.dialmesh.protocol.ControlPayloadCodec
 import com.dialmesh.protocol.HelloPayload
@@ -154,7 +152,6 @@ class BluetoothConnectionManager(
     private val transport: RfcommTransport,
     private val config: BluetoothConnectionConfig = BluetoothConnectionConfig(),
     private val logger: DialMeshLogger = NoOpLogger,
-    private val diagnostics: DiagnosticsCollector? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val nanoClock: () -> Long = System::nanoTime,
@@ -301,7 +298,6 @@ class BluetoothConnectionManager(
             transport.listenRfcomm(config.serviceName, config.serviceUuid)
         } catch (ioe: IOException) {
             logger.e(TAG, "Failed opening RFCOMM server socket", ioe)
-            diagnostics?.recordError("BT_SERVER_OPEN", ioe.message, ioe)
             return false
         }
         serverSocket = openedServer
@@ -417,7 +413,6 @@ class BluetoothConnectionManager(
             pendingAddressStates[address] = PeerLinkState.FAILED
             refreshState()
             _linkEvents.tryEmit(BluetoothLinkEvent.ConnectionFailed(address, ioe.message ?: "Socket creation failed"))
-            diagnostics?.recordError("BT_CONNECT", ioe.message, ioe)
             return@withContext Result.failure(ioe)
         }
 
@@ -429,7 +424,6 @@ class BluetoothConnectionManager(
             pendingAddressStates[address] = PeerLinkState.FAILED
             refreshState()
             _linkEvents.tryEmit(BluetoothLinkEvent.ConnectionFailed(address, ioe.message ?: "RFCOMM connect failed"))
-            diagnostics?.recordError("BT_CONNECT", "Failed connecting to $address: ${ioe.message}", ioe)
             return@withContext Result.failure(ioe)
         }
 
@@ -595,7 +589,6 @@ class BluetoothConnectionManager(
             val msg = t.message ?: "HELLO session confirmation timed out"
             logger.w(TAG, "RFCOMM HELLO handshake failed with $address: $msg")
             _linkEvents.tryEmit(BluetoothLinkEvent.ConnectionFailed(address, msg))
-            diagnostics?.recordError("BT_HELLO", msg, t)
             return Result.failure(if (t is IOException) t else IOException(msg, t))
         }
 
@@ -647,7 +640,6 @@ class BluetoothConnectionManager(
         val info = session.toConnectedPeerInfo()
         logger.i(TAG, "Confirmed RFCOMM session with ${remoteId.shortId()} (${remoteHello.displayName}) @ $address")
         _linkEvents.tryEmit(BluetoothLinkEvent.PeerConnected(info))
-        publishLinkDiagnostics(session)
         refreshState()
         return Result.success(info)
     }
@@ -747,7 +739,7 @@ class BluetoothConnectionManager(
                             existing.copy(bondState = event.newState, lastSeenMs = clockMs())
                         }
                         if (event.previousState == PeerBondState.BONDED && event.newState == PeerBondState.NONE) {
-                            // Peer was unpaired — tear down any active session to respect OS bond revocation
+                            // Peer was unpaired â€” tear down any active session to respect OS bond revocation
                             addressToNodeId[event.address]?.let { nodeId ->
                                 disconnectPeer(nodeId, reason = "Bluetooth bond removed by OS")
                             }
@@ -786,31 +778,9 @@ class BluetoothConnectionManager(
         }
     }
 
-    private fun publishLinkDiagnostics(session: ActivePeerSession) {
-        diagnostics?.updateLinkMetrics(
-            LinkMetricsSnapshot(
-                peerId = session.nodeId.shortId(),
-                rttMs = session.rttMs,
-                packetLossRatio = session.packetLossRatio,
-                jitterMs = session.jitterMs,
-                hops = 1,
-                bytesSent = session.bytesSent.get(),
-                bytesReceived = session.bytesReceived.get(),
-                updatedAtMs = clockMs(),
-            )
-        )
-    }
-
     private fun refreshState(bondedOverride: List<BluetoothDeviceInfo>? = null) {
         val next = buildManagerState(bondedOverride)
         _state.value = next
-        val btSummary = when {
-            next.adapterState != AdapterRadioState.ON -> "ADAPTER_${next.adapterState.name}"
-            next.connectedPeers.isNotEmpty() -> "CONNECTED(${next.connectedPeers.size}/${next.maxSimultaneousConnections})"
-            next.isListeningServer -> "LISTENING_RFCOMM"
-            else -> "READY"
-        }
-        diagnostics?.updateBluetoothState(btSummary)
     }
 
     private fun buildManagerState(bondedOverride: List<BluetoothDeviceInfo>? = null): BluetoothManagerState {
@@ -890,7 +860,6 @@ class BluetoothConnectionManager(
 
                         val packet = nextResult.getOrElse { err ->
                             logger.w(TAG, "Dropped corrupt RFCOMM frame from ${nodeId.shortId()}: ${err.message}")
-                            diagnostics?.recordError("BT_FRAME_VALIDATION", err.message, err)
                             continue
                         }
 
@@ -949,7 +918,6 @@ class BluetoothConnectionManager(
                                 val elapsedNano = (nanoClock() - pong.originTimestampNano).coerceAtLeast(100_000L)
                                 val measuredRttMs = elapsedNano / 1_000_000.0
                                 updateRttMetrics(measuredRttMs)
-                                publishLinkDiagnostics(this)
                                 refreshState()
                             }
                             return
@@ -1015,7 +983,6 @@ class BluetoothConnectionManager(
                 if (nowMs - sentAt > pingTimeoutMs) {
                     if (outstandingPings.remove(pingId) != null) {
                         packetLossRatio = (0.85 * packetLossRatio + 0.15).coerceIn(0.0, 1.0)
-                        publishLinkDiagnostics(this)
                     }
                 }
             }
@@ -1082,7 +1049,6 @@ class BluetoothConnectionManager(
             if (!sessionClosed.compareAndSet(false, true)) return
             activeSessions.remove(nodeId, this)
             addressToNodeId.remove(address, nodeId)
-            diagnostics?.removeLinkMetrics(nodeId.shortId())
 
             socket.closeQuietly()
             readJob?.cancel()

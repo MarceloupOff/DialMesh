@@ -97,49 +97,10 @@ data class QueuedOutboundMessage(
     }
 }
 
-/**
- * E2EE-opaque store-and-forward envelope held temporarily by a consenting relay node.
- * The relay NEVER holds private keys and NEVER decrypts [encryptedPayload].
- */
-data class RelaySpoolEnvelope(
-    val messageIdHex: String,
-    val originNodeIdHex: String,
-    val destinationNodeIdHex: String,
-    val encryptedPayload: ByteArray,
-    val wireSequenceNumber: Long,
-    val ttl: Int,
-    val storedAtEpochMs: Long,
-    val expiresAtEpochMs: Long,
-) {
-    val sizeBytes: Int get() = encryptedPayload.size
-
-    override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other !is RelaySpoolEnvelope) return false
-        return messageIdHex == other.messageIdHex &&
-            originNodeIdHex == other.originNodeIdHex &&
-            destinationNodeIdHex == other.destinationNodeIdHex &&
-            encryptedPayload.contentEquals(other.encryptedPayload) &&
-            wireSequenceNumber == other.wireSequenceNumber &&
-            ttl == other.ttl &&
-            storedAtEpochMs == other.storedAtEpochMs &&
-            expiresAtEpochMs == other.expiresAtEpochMs
-    }
-
-    override fun hashCode(): Int {
-        var result = messageIdHex.hashCode()
-        result = 31 * result + destinationNodeIdHex.hashCode()
-        result = 31 * result + encryptedPayload.contentHashCode()
-        return result
-    }
-}
-
 data class MessagingSnapshot(
     val conversations: List<ConversationSummary> = emptyList(),
     val messagesByConversation: Map<String, List<ChatMessage>> = emptyMap(),
     val pendingOutboundCount: Int = 0,
-    val relaySpoolCount: Int = 0,
-    val relaySpoolBytes: Long = 0L,
     val totalMessagesSent: Long = 0L,
     val totalMessagesReceived: Long = 0L,
     val totalDuplicatesRejected: Long = 0L,
@@ -153,8 +114,6 @@ data class MessagingSnapshot(
 object MessagingConstants {
     const val MAX_TEXT_UTF8_BYTES: Int = 1_200
     const val DEFAULT_MESSAGE_TTL_MS: Long = 24L * 60L * 60L * 1_000L // 24 hours
-    const val MAX_RELAY_SPOOL_MESSAGES: Int = 64
-    const val MAX_RELAY_SPOOL_BYTES: Long = 256L * 1_024L // 256 KB
     const val MAX_RETRY_ATTEMPTS: Int = 8
     const val BASE_RETRY_BACKOFF_MS: Long = 3_000L
     const val MAX_RETRY_BACKOFF_MS: Long = 60_000L

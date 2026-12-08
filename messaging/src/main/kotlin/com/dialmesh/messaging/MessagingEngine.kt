@@ -11,7 +11,6 @@ import com.dialmesh.protocol.PacketFlags
 import com.dialmesh.protocol.PacketType
 import com.dialmesh.protocol.ProtocolConstants
 import com.dialmesh.protocol.WirePacket
-import com.dialmesh.routing.MeshRouter
 import com.dialmesh.security.DialMeshSecurityManager
 import com.dialmesh.security.PeerTrustVerifier
 import com.dialmesh.storage.SettingsRepository
@@ -42,9 +41,7 @@ import java.util.concurrent.atomic.AtomicLong
  * 3. **Zero Plaintext Logging**: Plaintext bodies are NEVER written to [logger].
  * 4. **Honest Delivery Status**: `SENT_TO_TRANSPORT` != `DELIVERED` != `READ`. Delivery and read
  *    receipts require verified Ed25519-signed `MESSAGE_ACK` packets from the recipient.
- * 5. **Opt-In Store-and-Forward Relay**: Disabled by default (`relayModeEnabled && relayStoreAndForwardEnabled`).
- *    Relays store only opaque encrypted envelopes with bounded count/bytes and strict TTL expiry.
- * 6. **Voice Call Priority**: Paces outbound queue flushes when [isVoiceCallActive] returns `true`
+ * 5. **Voice Call Priority**: Paces outbound queue flushes when [isVoiceCallActive] returns `true`
  *    so real-time 20ms Opus voice frames remain uninterrupted.
  */
 class MessagingEngine(
@@ -52,7 +49,6 @@ class MessagingEngine(
     private val trustedPeerStore: TrustedPeerStore,
     private val settingsRepository: SettingsRepository,
     private val connectionManager: BluetoothConnectionManager,
-    private val meshRouter: MeshRouter,
     val store: MessageStore,
     private val isVoiceCallActive: () -> Boolean = { false },
     private val logger: DialMeshLogger = NoOpLogger,
@@ -322,52 +318,12 @@ class MessagingEngine(
         return sentCount
     }
 
-    /**
-     * Flushes opt-in store-and-forward relay envelopes whenever a matching destination or next hop
-     * connects over RFCOMM. Strictly gated by explicit user consent (`relayModeEnabled && relayStoreAndForwardEnabled`).
-     */
-    suspend fun flushRelaySpoolForPeer(connectedPeerId: NodeId): Int {
-        val settings = settingsRepository.settings.value
-        if (!settings.relayModeEnabled || !settings.relayStoreAndForwardEnabled) return 0
-
-        val now = clockMs()
-        val peerHex = MessagingConstants.nodeIdToHex(connectedPeerId)
-        val directEnvelopes = store.getRelayEnvelopesForDestination(peerHex, now)
-        var forwarded = 0
-
-        for (env in directEnvelopes) {
-            if (isVoiceCallActive()) {
-                delay(VOICE_COEXISTENCE_PACING_MS)
-            }
-            val originId = runCatching { NodeId.fromHex(env.originNodeIdHex) }.getOrNull() ?: continue
-            val destId = runCatching { NodeId.fromHex(env.destinationNodeIdHex) }.getOrNull() ?: continue
-            val packet = WirePacket.create(
-                type = PacketType.TEXT_MESSAGE,
-                origin = originId,
-                destination = destId,
-                sequenceNumber = env.wireSequenceNumber,
-                payload = env.encryptedPayload,
-                ttl = env.ttl,
-                flags = (PacketFlags.ENCRYPTED.toInt() or PacketFlags.RELAYED.toInt()).toByte(),
-            )
-            val sendRes = connectionManager.sendToNeighbor(connectedPeerId, packet)
-            if (sendRes.isSuccess) {
-                store.removeRelayEnvelope(env.messageIdHex)
-                forwarded++
-                logger.d(TAG, "Store-and-forward delivered opaque envelope id=${env.messageIdHex.take(8)} to ${connectedPeerId.shortId()}")
-            }
-        }
-        return forwarded
-    }
-
     private suspend fun onPeerConnected(peerNodeId: NodeId, displayName: String, btAddress: String) {
         val peerHex = MessagingConstants.nodeIdToHex(peerNodeId)
         // 1. Exchange signed public keys so E2EE messaging is immediately ready
         sendSignedKeyExchangeTo(peerNodeId)
         // 2. Flush any queued outbound messages for this peer immediately (bypassing offline backoff!)
         flushOutboundQueue(destinationFilterHex = peerHex, ignoreBackoff = true)
-        // 3. Flush opt-in store-and-forward relay spool if this peer is the destination
-        flushRelaySpoolForPeer(peerNodeId)
         logger.d(TAG, "Peer connected for messaging: ${peerNodeId.shortId()} ($displayName / $btAddress)")
     }
 
@@ -425,8 +381,7 @@ class MessagingEngine(
         val destHex = MessagingConstants.nodeIdToHex(packet.header.destination)
 
         if (destHex != localNodeHex) {
-            // Transit packet for another node -> evaluate strict opt-in store-and-forward relay spool
-            handleTransitStoreAndForward(packet)
+            // Direct 1-hop only: ignore transit packets not addressed to this node
             return
         }
 
@@ -520,50 +475,6 @@ class MessagingEngine(
         store.updateMessageStatus(verified.messageIdHex, nextStatus, lastError = null)
         store.removeOutbound(verified.messageIdHex)
         logger.d(TAG, "Verified ${verified.kind} receipt for message id=${verified.messageIdHex.take(8)} from ${verified.senderNodeId.shortId()}")
-    }
-
-    /**
-     * Handles an opaque transit [PacketType.TEXT_MESSAGE] for a third-party destination when
-     * no live route exists immediately and the user explicitly enabled Relay Mode + Store-and-Forward.
-     */
-    private suspend fun handleTransitStoreAndForward(packet: WirePacket) {
-        val settings = settingsRepository.settings.value
-        if (!settings.relayModeEnabled || !settings.relayStoreAndForwardEnabled) return
-
-        val decremented = HopGuard.decrementOrDrop(packet, localNodeId) ?: return
-        val opaqueHeader = runCatching { MessageCrypto.peekOpaqueHeader(packet.payload) }.getOrNull() ?: return
-        val now = clockMs()
-        if (opaqueHeader.expiresAtEpochMs <= now) {
-            store.recordCounters(expiredDelta = 1L)
-            return
-        }
-
-        // If a direct link to destination is already live, RelayEngine forwards immediately;
-        // only spool when destination is not currently reachable!
-        val nextHop = resolveNextHop(packet.header.destination)
-        if (nextHop != null) return
-
-        val retentionLimitMs = now + (settings.relayMessageRetentionMinutes.toLong() * 60_000L)
-        val effectiveExpiry = minOf(opaqueHeader.expiresAtEpochMs, retentionLimitMs)
-
-        val stored = store.storeRelayEnvelope(
-            RelaySpoolEnvelope(
-                messageIdHex = opaqueHeader.messageIdHex,
-                originNodeIdHex = MessagingConstants.nodeIdToHex(packet.header.origin),
-                destinationNodeIdHex = MessagingConstants.nodeIdToHex(packet.header.destination),
-                encryptedPayload = packet.payload,
-                wireSequenceNumber = packet.header.sequenceNumber,
-                ttl = decremented.header.ttl,
-                storedAtEpochMs = now,
-                expiresAtEpochMs = effectiveExpiry,
-            ),
-        )
-        if (stored) {
-            logger.d(
-                TAG,
-                "Spooled opaque E2EE envelope id=${opaqueHeader.messageIdHex.take(8)} for ${packet.header.destination.shortId()} (ttl=${decremented.header.ttl})",
-            )
-        }
     }
 
     private suspend fun attemptSendQueuedItem(item: QueuedOutboundMessage): Boolean {
@@ -670,14 +581,8 @@ class MessagingEngine(
     private fun isDirectlyConnected(nodeId: NodeId): Boolean =
         connectionManager.state.value.connectedPeers.containsKey(nodeId)
 
-    private fun resolveNextHop(destination: NodeId): NodeId? {
-        if (isDirectlyConnected(destination)) return destination
-        val nextHop = meshRouter.selectNextHop(destination)
-        if (nextHop != null && isDirectlyConnected(nextHop)) {
-            return nextHop
-        }
-        return null
-    }
+    private fun resolveNextHop(destination: NodeId): NodeId? =
+        if (isDirectlyConnected(destination)) destination else null
 
     private fun computeBackoffMs(attempt: Int): Long {
         val shift = (attempt - 1).coerceIn(0, 5)

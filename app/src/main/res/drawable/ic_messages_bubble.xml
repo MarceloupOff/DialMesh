@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Back bubble (deep cobalt blue) -->
+    <path
+        android:fillColor="#FF2A62EB"
+        android:pathData="M9.5,3.2 L14.5,3.2 C18.1,3.2 21.0,6.1 21.0,9.7 C21.0,13.3 18.1,16.2 14.5,16.2 L9.5,16.2 C5.9,16.2 3.0,13.3 3.0,9.7 C3.0,6.1 5.9,3.2 9.5,3.2 Z" />
+
+    <!-- Front bubble with soft lavender-to-blue gradient and speech tail -->
+    <path android:pathData="M10.5,6.0 L15.8,6.0 C19.5,6.0 22.4,8.9 22.4,12.5 C22.4,16.1 19.5,19.0 15.8,19.0 L13.8,19.0 L13.8,21.2 C13.8,21.9 13.0,22.3 12.4,21.9 L7.9,18.7 C5.5,17.8 3.9,15.4 3.9,12.5 C3.9,8.9 6.8,6.0 10.5,6.0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="11"
+                android:startY="6"
+                android:endX="15"
+                android:endY="21">
+                <item android:offset="0.0" android:color="#FFB3B8FF" />
+                <item android:offset="0.48" android:color="#FF4792FF" />
+                <item android:offset="1.0" android:color="#FF1E7BFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

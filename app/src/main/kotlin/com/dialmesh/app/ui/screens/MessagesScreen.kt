@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.model.PeerConnectivityBadge
 import com.dialmesh.app.model.PeerListItemUi
+import com.dialmesh.app.ui.components.SettingsOverflowMenuButton
 import com.dialmesh.app.ui.theme.AmoledPalette
 import com.dialmesh.messaging.ChatMessage
 import com.dialmesh.messaging.ConversationSummary
@@ -92,6 +93,7 @@ fun MessagesScreen(
     onOpenConversationInfo: () -> Unit,
     onDismissConversationInfo: () -> Unit,
     onStartDiscovery: () -> Unit,
+    onOpenSettings: () -> Unit = {},
 ) {
     val activeConvId = state.activeConversationIdHex
     val activeConv = activeConvId?.let { id ->
@@ -132,6 +134,7 @@ fun MessagesScreen(
             onOpenConversation = onOpenConversationById,
             onToggleFavorite = onToggleFavorite,
             onOpenNewPicker = onOpenNewPicker,
+            onOpenSettings = onOpenSettings,
         )
     }
 
@@ -152,6 +155,7 @@ private fun ConversationListView(
     onOpenConversation: (String) -> Unit,
     onToggleFavorite: (String, Boolean) -> Unit,
     onOpenNewPicker: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     var favoritesOnly by remember { mutableStateOf(false) }
     val snap = state.messagingSnapshot
@@ -162,7 +166,6 @@ private fun ConversationListView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledPalette.PureBlack)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(
@@ -170,30 +173,36 @@ private fun ConversationListView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Messages",
                     style = MaterialTheme.typography.headlineMedium,
                     color = AmoledPalette.TextPrimary,
                 )
                 Text(
-                    text = "Chiffrement E2EE • Bluetooth Classic RFCOMM uniquement",
+                    text = "Discussions privées hors ligne",
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )
             }
-            Button(
-                onClick = onOpenNewPicker,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AmoledPalette.TextPrimary,
-                    contentColor = AmoledPalette.PureBlack,
-                ),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Nouveau", style = MaterialTheme.typography.labelLarge)
+                Button(
+                    onClick = onOpenNewPicker,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AmoledPalette.Accent,
+                        contentColor = androidx.compose.ui.graphics.Color.White,
+                    ),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Nouveau", style = MaterialTheme.typography.labelLarge)
+                }
+                SettingsOverflowMenuButton(onOpenSettings = onOpenSettings)
             }
         }
 
@@ -251,7 +260,7 @@ private fun ConversationListView(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Sélectionnez un appareil Bluetooth Classic connecté ou découvert pour démarrer une discussion chiffrée hors ligne.",
+                        text = "Sélectionnez un contact à proximité pour démarrer une discussion hors ligne.",
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
@@ -261,7 +270,7 @@ private fun ConversationListView(
                         border = BorderStroke(1.dp, AmoledPalette.StrongBorder),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = AmoledPalette.TextPrimary),
                     ) {
-                        Text("Choisir un appareil")
+                        Text("Choisir un contact")
                     }
                 }
             }
@@ -424,7 +433,6 @@ private fun ConversationDetailView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledPalette.PureBlack)
             .imePadding(),
     ) {
         // Header
