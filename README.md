@@ -134,6 +134,8 @@ See [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) for the full test matrix.
 
 ---
 
-## License
+## License & Ownership
 
-License selection is currently pending final maintainer confirmation (evaluating **Apache License 2.0** vs **GNU GPL v3**). All third-party dependency attributions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright © 2026 **MarceloupOff**. All Rights Reserved.
+
+DialMesh is the exclusive property of **MarceloupOff**. See [LICENSE](LICENSE) for details. All third-party dependency attributions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
