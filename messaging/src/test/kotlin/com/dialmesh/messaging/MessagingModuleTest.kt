@@ -233,9 +233,15 @@ class MessagingModuleTest {
                 // Disconnect Bob -> send message while offline -> must remain PENDING in queue
                 alice.connectionManager.disconnectPeer(bob.localNodeId, "Bluetooth coupé")
                 awaitCondition(
-                    label = "Disconnect: Bob removed from Alice connectedPeers",
-                    diagnostics = { "aliceConnectedPeers=${alice.connectionManager.state.value.connectedPeers.keys}" },
-                ) { !alice.connectionManager.state.value.connectedPeers.containsKey(bob.localNodeId) }
+                    label = "Disconnect: both Alice and Bob observe RFCOMM disconnect",
+                    diagnostics = {
+                        "aliceConnectedPeers=${alice.connectionManager.state.value.connectedPeers.keys}, " +
+                            "bobConnectedPeers=${bob.connectionManager.state.value.connectedPeers.keys}"
+                    },
+                ) {
+                    !alice.connectionManager.state.value.connectedPeers.containsKey(bob.localNodeId) &&
+                        !bob.connectionManager.state.value.connectedPeers.containsKey(alice.localNodeId)
+                }
 
                 val queuedRes = alice.messaging.sendTextMessage(bobHex, "Message différé hors ligne")
                 assertTrue(queuedRes.isSuccess)

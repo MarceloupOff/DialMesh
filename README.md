@@ -136,6 +136,6 @@ See [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) for the full test matrix.
 
 ## License & Ownership
 
-Copyright © 2026 **MarceloupOff**. All Rights Reserved.
+Copyright © 2026 **MarceloupOff**.
 
-DialMesh is the exclusive property of **MarceloupOff**. See [LICENSE](LICENSE) for details. All third-party dependency attributions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+DialMesh is open-source software licensed under the **Apache License 2.0** — see [LICENSE](LICENSE) for full terms. You retain copyright ownership (`Copyright 2026 MarceloupOff`), and all third-party dependency attributions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

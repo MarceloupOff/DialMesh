@@ -596,7 +596,7 @@ class MessagingEngine(
 
     companion object {
         private const val TAG = "MessagingEngine"
-        private const val MAINTENANCE_INTERVAL_MS = 5_000L
+        private const val MAINTENANCE_INTERVAL_MS = 1_500L
         private const val VOICE_COEXISTENCE_PACING_MS = 35L
     }
 }
