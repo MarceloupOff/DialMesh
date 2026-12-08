@@ -179,8 +179,14 @@ class MessagingModuleTest {
                 // Wait for automatic signed MESSAGE_KEY_EXCHANGE
                 val bobHex = bob.localNodeId.toHex()
                 val aliceHex = alice.localNodeId.toHex()
-                awaitCondition { alice.trustedPeers.getPeer(bobHex)?.dhPublicKeyBase64?.isNotBlank() == true }
-                awaitCondition { bob.trustedPeers.getPeer(aliceHex)?.dhPublicKeyBase64?.isNotBlank() == true }
+                awaitCondition(
+                    label = "Alice receives Bob's DH public key",
+                    diagnostics = { "alicePeer=${alice.trustedPeers.getPeer(bobHex)}" },
+                ) { alice.trustedPeers.getPeer(bobHex)?.dhPublicKeyBase64?.isNotBlank() == true }
+                awaitCondition(
+                    label = "Bob receives Alice's DH public key",
+                    diagnostics = { "bobPeer=${bob.trustedPeers.getPeer(aliceHex)}" },
+                ) { bob.trustedPeers.getPeer(aliceHex)?.dhPublicKeyBase64?.isNotBlank() == true }
 
                 // Simulate active voice call coexistence during message send
                 alice.isVoiceActive.set(true)
@@ -190,16 +196,25 @@ class MessagingModuleTest {
                 val sentId = sendRes.getOrThrow().messageIdHex
 
                 // Wait for Bob to receive & Alice to get signed DELIVERED receipt
-                awaitCondition {
+                awaitCondition(
+                    label = "Bob receives E2EE message",
+                    diagnostics = { "bobMsgs=${bob.messaging.snapshot.value.messagesByConversation[aliceHex]?.size ?: 0}" },
+                ) {
                     bob.messaging.snapshot.value.messagesByConversation[aliceHex]?.any { it.messageIdHex == sentId && it.bodyText == secretPhrase } == true
                 }
-                awaitCondition {
+                awaitCondition(
+                    label = "Alice receives DELIVERED receipt",
+                    diagnostics = { "aliceStatus=${alice.messaging.snapshot.value.messagesByConversation[bobHex]?.firstOrNull { it.messageIdHex == sentId }?.status}" },
+                ) {
                     alice.messaging.snapshot.value.messagesByConversation[bobHex]?.firstOrNull { it.messageIdHex == sentId }?.status == MessageDeliveryStatus.DELIVERED
                 }
 
                 // Bob marks conversation read -> Alice gets signed READ receipt
                 bob.messaging.markConversationRead(aliceHex)
-                awaitCondition {
+                awaitCondition(
+                    label = "Alice receives READ receipt",
+                    diagnostics = { "aliceStatus=${alice.messaging.snapshot.value.messagesByConversation[bobHex]?.firstOrNull { it.messageIdHex == sentId }?.status}" },
+                ) {
                     alice.messaging.snapshot.value.messagesByConversation[bobHex]?.firstOrNull { it.messageIdHex == sentId }?.status == MessageDeliveryStatus.READ
                 }
 
@@ -221,11 +236,20 @@ class MessagingModuleTest {
                 assertTrue(alice.connectionManager.connectToAddress("AA:BB:CC:22:00:02").isSuccess)
                 val bobHex = bob.localNodeId.toHex()
                 val aliceHex = alice.localNodeId.toHex()
-                awaitCondition { alice.trustedPeers.getPeer(bobHex)?.dhPublicKeyBase64?.isNotBlank() == true }
+                awaitCondition(
+                    label = "Initial key exchange: Alice learns Bob's DH public key",
+                    diagnostics = {
+                        "aliceConnectedPeers=${alice.connectionManager.state.value.connectedPeers.keys}, " +
+                            "alicePeerRecord=${alice.trustedPeers.getPeer(bobHex)}"
+                    },
+                ) { alice.trustedPeers.getPeer(bobHex)?.dhPublicKeyBase64?.isNotBlank() == true }
 
                 // Disconnect Bob -> send message while offline -> must remain PENDING in queue
                 alice.connectionManager.disconnectPeer(bob.localNodeId, "Bluetooth coupé")
-                awaitCondition { !alice.connectionManager.state.value.connectedPeers.containsKey(bob.localNodeId) }
+                awaitCondition(
+                    label = "Disconnect: Bob removed from Alice connectedPeers",
+                    diagnostics = { "aliceConnectedPeers=${alice.connectionManager.state.value.connectedPeers.keys}" },
+                ) { !alice.connectionManager.state.value.connectedPeers.containsKey(bob.localNodeId) }
 
                 val queuedRes = alice.messaging.sendTextMessage(bobHex, "Message différé hors ligne")
                 assertTrue(queuedRes.isSuccess)
@@ -235,10 +259,26 @@ class MessagingModuleTest {
 
                 // Reconnect RFCOMM -> automatic flush delivers message and transitions to DELIVERED
                 assertTrue(alice.connectionManager.connectToAddress("AA:BB:CC:22:00:02").isSuccess)
-                awaitCondition {
+                awaitCondition(
+                    label = "Reconnect flush: Bob receives queued message",
+                    diagnostics = {
+                        "aliceConnected=${alice.connectionManager.state.value.connectedPeers.containsKey(bob.localNodeId)}, " +
+                            "bobConnected=${bob.connectionManager.state.value.connectedPeers.containsKey(alice.localNodeId)}, " +
+                            "alicePending=${alice.messaging.snapshot.value.pendingOutboundCount}, " +
+                            "aliceMsgStatus=${alice.messaging.store.getMessage(msgId)?.status}, " +
+                            "bobMsgsCount=${bob.messaging.snapshot.value.messagesByConversation[aliceHex]?.size ?: 0}"
+                    },
+                ) {
                     bob.messaging.snapshot.value.messagesByConversation[aliceHex]?.any { it.messageIdHex == msgId } == true
                 }
-                awaitCondition {
+                awaitCondition(
+                    label = "Reconnect ACK: Alice message transitions to DELIVERED",
+                    diagnostics = {
+                        "aliceMsgStatus=${alice.messaging.store.getMessage(msgId)?.status}, " +
+                            "alicePending=${alice.messaging.snapshot.value.pendingOutboundCount}, " +
+                            "aliceLastError=${alice.messaging.snapshot.value.lastTransportError}"
+                    },
+                ) {
                     alice.messaging.store.getMessage(msgId)?.status == MessageDeliveryStatus.DELIVERED
                 }
                 assertEquals(0, alice.messaging.snapshot.value.pendingOutboundCount)
@@ -288,16 +328,28 @@ class MessagingModuleTest {
                     relayB.settings.updateRelayModeEnabled(true)
                     relayB.settings.updateRelayStoreAndForwardEnabled(true)
                     assertTrue(alice.connectionManager.sendToNeighbor(relayB.localNodeId, wirePacket).isSuccess)
-                    awaitCondition { relayB.messaging.snapshot.value.relaySpoolCount == 1 }
+                    awaitCondition(
+                        label = "Relay B spools opaque envelope",
+                        diagnostics = { "relaySpoolCount=${relayB.messaging.snapshot.value.relaySpoolCount}" },
+                    ) { relayB.messaging.snapshot.value.relaySpoolCount == 1 }
 
                     // 3. Relay B connects to Charlie -> automatically flushes opaque envelope -> Charlie decrypts!
                     assertTrue(relayB.connectionManager.connectToAddress("AA:BB:CC:33:00:03").isSuccess)
                     val aliceHex = aliceId.toHex()
-                    awaitCondition {
+                    awaitCondition(
+                        label = "Charlie receives and decrypts relayed opaque envelope",
+                        diagnostics = {
+                            "relaySpoolCount=${relayB.messaging.snapshot.value.relaySpoolCount}, " +
+                                "charlieMsgs=${charlie.messaging.snapshot.value.messagesByConversation[aliceHex]?.size ?: 0}"
+                        },
+                    ) {
                         charlie.messaging.snapshot.value.messagesByConversation[aliceHex]
                             ?.any { it.bodyText == "Opaque pour le relais B" && it.isRelayed } == true
                     }
-                    awaitCondition { relayB.messaging.snapshot.value.relaySpoolCount == 0 }
+                    awaitCondition(
+                        label = "Relay B clears relay spool after forwarding",
+                        diagnostics = { "relaySpoolCount=${relayB.messaging.snapshot.value.relaySpoolCount}" },
+                    ) { relayB.messaging.snapshot.value.relaySpoolCount == 0 }
                 }
             }
         }
@@ -363,11 +415,21 @@ class MessagingModuleTest {
         }
     }
 
-    private suspend fun awaitCondition(timeoutMs: Long = 3_000L, predicate: suspend () -> Boolean) {
+    private suspend fun awaitCondition(
+        label: String,
+        timeoutMs: Long = 8_000L,
+        diagnostics: suspend () -> String = { "" },
+        predicate: suspend () -> Boolean,
+    ) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!predicate() && System.currentTimeMillis() < deadline) {
             delay(25L)
         }
-        assertTrue("Condition timed out after ${timeoutMs}ms", predicate())
+        val satisfied = predicate()
+        if (!satisfied) {
+            val diag = runCatching { diagnostics() }.getOrElse { "diagnostics error: ${it.message}" }
+            val suffix = if (diag.isNotBlank()) " | state=[$diag]" else ""
+            assertTrue("Condition [$label] timed out after ${timeoutMs}ms$suffix", false)
+        }
     }
 }

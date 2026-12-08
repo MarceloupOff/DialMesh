@@ -19,6 +19,7 @@ import com.dialmesh.storage.TrustedPeerRecord
 import com.dialmesh.storage.TrustedPeerStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -71,13 +72,13 @@ class MessagingEngine(
         get() = securityManager.localIdentity.nodeIdHex.lowercase()
 
     init {
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             connectionManager.inboundPackets.collect { inbound ->
                 handleInboundPacket(inbound)
             }
         }
 
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             connectionManager.linkEvents.collect { event ->
                 if (event is BluetoothLinkEvent.PeerConnected) {
                     onPeerConnected(event.peer.nodeId, event.peer.displayName, event.peer.bluetoothAddress)
