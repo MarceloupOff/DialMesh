@@ -48,6 +48,29 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Cache Robolectric Android SDK artifact
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-sdk-14-10818077-i7-v1
+
+      - name: Pre-fetch Robolectric SDK 34 artifact (avoid parallel test download races)
+        run: |
+          VER="14-robolectric-10818077-i7"
+          DEST="$HOME/.m2/repository/org/robolectric/android-all-instrumented/$VER"
+          BASE="https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$VER"
+          mkdir -p "$DEST"
+          for FILE in \
+            "android-all-instrumented-$VER.jar" \
+            "android-all-instrumented-$VER.jar.sha512" \
+            "android-all-instrumented-$VER.pom" \
+            "android-all-instrumented-$VER.pom.sha512"; do
+            if [ ! -s "$DEST/$FILE" ]; then
+              curl -fSL --retry 5 --retry-all-errors --retry-delay 3 -o "$DEST/$FILE.tmp" "$BASE/$FILE"
+              mv "$DEST/$FILE.tmp" "$DEST/$FILE"
+            fi
+          done
+
       - name: Ensure gradlew is executable
         run: chmod +x ./gradlew
 

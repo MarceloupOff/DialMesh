@@ -638,9 +638,9 @@ class BluetoothConnectionManager(
 
         session.startReadLoop()
         val info = session.toConnectedPeerInfo()
+        refreshState()
         logger.i(TAG, "Confirmed RFCOMM session with ${remoteId.shortId()} (${remoteHello.displayName}) @ $address")
         _linkEvents.tryEmit(BluetoothLinkEvent.PeerConnected(info))
-        refreshState()
         return Result.success(info)
     }
 
@@ -1058,6 +1058,7 @@ class BluetoothConnectionManager(
             }
 
             val willReconnect = allowReconnect && !closed.get() && transport.isEnabled
+            refreshState()
             logger.i(TAG, "RFCOMM session closed for ${nodeId.shortId()} ($address): $reason [reconnect=$willReconnect]")
             _linkEvents.tryEmit(
                 BluetoothLinkEvent.PeerDisconnected(
@@ -1067,7 +1068,6 @@ class BluetoothConnectionManager(
                     willAttemptReconnect = willReconnect,
                 )
             )
-            refreshState()
             if (willReconnect) {
                 scheduleReconnectIfAllowed(address, reason)
             }
