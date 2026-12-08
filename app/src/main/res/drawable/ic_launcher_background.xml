@@ -6,32 +6,47 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Base system steel-slate gradient (One UI / Android system utility look) -->
+    <!-- Liquid Glass sapphire-blue gradient (iOS 27 / One UI 9 style) -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="16"
-                android:startY="8"
-                android:endX="94"
-                android:endY="102">
-                <item android:offset="0.0" android:color="#FF4C5E78" />
-                <item android:offset="0.52" android:color="#FF313F54" />
-                <item android:offset="1.0" android:color="#FF1E2736" />
+                android:startX="12"
+                android:startY="6"
+                android:endX="96"
+                android:endY="104">
+                <item android:offset="0.0" android:color="#FF2F9BFF" />
+                <item android:offset="0.48" android:color="#FF0066E8" />
+                <item android:offset="1.0" android:color="#FF071A3D" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Subtle top-left specular sheen for depth -->
+    <!-- Luminous top-left glass specular bloom -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
-                android:centerX="32"
-                android:centerY="24"
-                android:gradientRadius="68">
-                <item android:offset="0.0" android:color="#28FFFFFF" />
+                android:centerX="28"
+                android:centerY="20"
+                android:gradientRadius="66">
+                <item android:offset="0.0" android:color="#4D9CE0FF" />
+                <item android:offset="0.55" android:color="#1AFFFFFF" />
                 <item android:offset="1.0" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle cyan rim glow at bottom-right -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="84"
+                android:centerY="88"
+                android:gradientRadius="52">
+                <item android:offset="0.0" android:color="#332F9BFF" />
+                <item android:offset="1.0" android:color="#002F9BFF" />
             </gradient>
         </aapt:attr>
     </path>
