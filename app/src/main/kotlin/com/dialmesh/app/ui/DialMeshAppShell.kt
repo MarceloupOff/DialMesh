@@ -287,8 +287,8 @@ fun DialMeshAppShell(
                                     .background(
                                         brush = Brush.verticalGradient(
                                             colors = listOf(
-                                                AmoledPalette.GlassSurfaceTop.copy(alpha = 0.94f),
-                                                AmoledPalette.GlassSurfaceBottom.copy(alpha = 0.98f),
+                                                AmoledPalette.GlassSurfaceTop.copy(alpha = 0.80f),
+                                                AmoledPalette.GlassSurfaceBottom.copy(alpha = 0.86f),
                                             ),
                                         ),
                                     )
@@ -445,12 +445,11 @@ fun DialMeshAppShell(
                     }
                 }
             },
-        ) { innerPadding ->
+        ) { _ ->
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(innerPadding),
+                    .statusBarsPadding(),
             ) {
                 if (useNavRail && state.currentScreen.isPrimaryTab) {
                     NavigationRail(
