@@ -1,0 +1,10 @@
+DialMesh est une application Android libre et open source conçue pour les appels vocaux, messages texte, notes vocales et photos compressées 100 % hors ligne et chiffrés de bout en bout par Bluetooth — sans Internet, sans Wi-Fi, sans réseau mobile, sans carte SIM, sans GPS/localisation et sans serveur central.
+
+Fonctionnalités principales :
+• Appels vocaux chiffrés en temps réel par Bluetooth Classic RFCOMM propulsés par Opus 1.5.2 natif (débit adaptatif, FEC/PLC, tampon de gigue).
+• Messagerie E2EE hors ligne avec file d'attente persistante, envoi automatique à la reconnexion et accusés de réception / lecture vérifiés.
+• Notes vocales chiffrées (AAC compact jusqu'à 20 s) et partage de photos compressées (WebP ≤ 45 Ko) par RFCOMM.
+• Notifications Android MessagingStyle avec ouverture directe de la conversation et réponse rapide intégrée.
+• Chiffrement de bout en bout : clés Ed25519 protégées par AndroidKeyStore (AES-256-GCM), échange X25519 éphémère, ChaCha20-Poly1305 AEAD, vérification par code de sécurité à 60 chiffres.
+• Traduction automatique en 16 langues selon la langue du téléphone.
+• Zéro permission Internet, zéro permission de localisation, zéro publicité, zéro pistage.

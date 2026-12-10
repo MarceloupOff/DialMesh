@@ -1,10 +1,43 @@
-# DialMesh
+<div align="center">
+  <img src="fastlane/metadata/android/en-US/images/icon.png" alt="DialMesh Icon" width="112" />
+  <h1>DialMesh</h1>
+  <p><strong>Private voice calls, messaging, voice notes &amp; photos. 100% offline over Bluetooth.</strong></p>
 
-**Private voice calls & messaging. 100% offline over Bluetooth.**
+  <p>
+    <a href="https://github.com/MarceloupOff/DialMesh/releases/latest"><img src="https://img.shields.io/github/v/release/MarceloupOff/DialMesh?label=Download&color=0A84FF&style=for-the-badge" alt="Download Latest Release" /></a>
+    <a href="https://github.com/MarceloupOff/DialMesh/actions"><img src="https://img.shields.io/github/actions/workflow/status/MarceloupOff/DialMesh/android-ci.yml?label=Android%20CI&style=for-the-badge" alt="Android CI" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=for-the-badge" alt="Apache 2.0 License" /></a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/Android-12%2B%20(API%2031)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 12+" />
+    <img src="https://img.shields.io/badge/Languages-16%20Auto-blueviolet?style=flat-square" alt="16 Languages" />
+    <img src="https://img.shields.io/badge/Internet%20%2F%20GPS-Zero%20Permissions-success?style=flat-square" alt="Zero Internet / Zero GPS" />
+    <img src="https://img.shields.io/badge/E2EE-X25519%20%2B%20ChaCha20--Poly1305-informational?style=flat-square" alt="E2EE" />
+  </p>
 
-DialMesh is a native Android communication app built with **Kotlin**, **Jetpack Compose**, and **native C++/JNI Opus 1.5.2**, designed for **100% offline, peer-to-peer end-to-end encrypted voice calls and text messaging over Bluetooth** — with **no Internet, no Wi-Fi, no cellular network, no SIM card, no GPS/location, and no central server**.
+  <h3>
+    <a href="https://github.com/MarceloupOff/DialMesh/releases/latest">⬇️ Download Latest APK (v4.0.0)</a>
+  </h3>
+</div>
+
+---
+
+DialMesh is a native Android communication app built with **Kotlin**, **Jetpack Compose**, and **native C++/JNI Opus 1.5.2**, designed for **100% offline, peer-to-peer end-to-end encrypted voice calls, text messaging, voice notes, and compressed photo sharing over Bluetooth** — with **no Internet, no Wi-Fi, no cellular network, no SIM card, no GPS/location, and no central server**.
 
 > **Free & Open Source:** DialMesh is free to use — no subscriptions, no ads, no tracking, and no cloud backend.
+
+---
+
+## Install & Auto-Update
+
+### Direct APK Download
+1. Download the latest APK from [GitHub Releases](https://github.com/MarceloupOff/DialMesh/releases/latest).
+2. Install on any **Android 12+ (API 31+)** device.
+
+### Auto-Update with Obtainium
+You can get automatic updates directly from GitHub Releases using [Obtainium](https://github.com/ImranR98/Obtainium):
+1. Open **Obtainium** → tap **Add App**.
+2. Paste `https://github.com/MarceloupOff/DialMesh` and tap **Add**.
 
 ---
 

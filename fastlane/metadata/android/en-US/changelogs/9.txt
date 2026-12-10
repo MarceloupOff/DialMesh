@@ -1,0 +1,6 @@
+• Official RSA-4096 release signing key
+• Media chunk ID & bounds security hardening
+• 16-language automatic localization
+• Message notifications with inline direct reply
+• E2EE voice notes and compressed photo sharing
+• Full-bleed adaptive launcher icon

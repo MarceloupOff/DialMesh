@@ -1,0 +1,1 @@
+Offline E2EE Bluetooth voice calls, messages, voice notes & photos.

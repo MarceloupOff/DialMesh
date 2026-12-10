@@ -1,0 +1,6 @@
+• Clé de signature Release officielle RSA-4096
+• Renforcement de sécurité sur la validation des médias
+• Traduction automatique en 16 langues
+• Notifications de messages avec réponse rapide
+• Notes vocales et partage de photos compressées E2EE
+• Nouvelle icône adaptative plein cadre

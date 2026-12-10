@@ -1,0 +1,10 @@
+DialMesh is a free, open-source Android communication app for 100% offline, peer-to-peer end-to-end encrypted voice calls, text messaging, voice notes, and compressed photo sharing over Bluetooth — with no Internet, no Wi-Fi, no cellular network, no SIM card, no GPS/location, and no central server.
+
+Key Features:
+• Real-Time Encrypted Voice Calls over Bluetooth Classic RFCOMM powered by native Opus 1.5.2 (adaptive bitrate, FEC/PLC, jitter buffer).
+• Offline E2EE Messaging with persistent offline queueing, automatic delivery upon reconnection, and verified DELIVERED / READ receipts.
+• Encrypted Voice Notes (compact AAC up to 20s) and Offline Compressed Photo Sharing (WebP ≤ 45 KB) over RFCOMM.
+• Android MessagingStyle Notifications with tap-to-open conversation and inline direct reply.
+• End-to-End Encryption: Ed25519 identity keys in AndroidKeyStore (AES-256-GCM), ephemeral X25519 key exchange, ChaCha20-Poly1305 AEAD, 60-digit Safety Number verification.
+• 16-Language Automatic Localization following your Android system language.
+• Zero Internet permission, zero location permission, zero ads, zero tracking.
