@@ -27,9 +27,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dialmesh.app.BuildConfig
+import com.dialmesh.app.R
 import com.dialmesh.app.model.AppUiState
+import com.dialmesh.app.ui.localizedLabel
 import com.dialmesh.app.ui.components.ModernSectionCard
 import com.dialmesh.app.ui.components.MonochromeSwitch
 import com.dialmesh.app.ui.components.SecondaryActionButton
@@ -75,12 +78,12 @@ fun SettingsScreen(
         item(key = "settings_header") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Paramètres",
+                    text = stringResource(R.string.nav_settings),
                     style = MaterialTheme.typography.headlineMedium,
                     color = AmoledPalette.TextPrimary,
                 )
                 Text(
-                    text = "Notifications, audio et confidentialité",
+                    text = stringResource(R.string.settings_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )
@@ -90,19 +93,19 @@ fun SettingsScreen(
         // 1. Notifications
         item(key = "settings_notifications") {
             ModernSectionCard(
-                title = "Notifications",
-                subtitle = "Alertes d'appels et service en arrière-plan",
+                title = stringResource(R.string.settings_notifications_title),
+                subtitle = stringResource(R.string.settings_notifications_subtitle),
                 icon = Icons.Rounded.Notifications,
             ) {
                 SettingToggleRow(
-                    title = "Notifications sonores",
-                    subtitle = "Sonnerie système pour les appels entrants.",
+                    title = stringResource(R.string.settings_sound_title),
+                    subtitle = stringResource(R.string.settings_sound_subtitle),
                     checked = settings.soundNotificationsEnabled,
                     onCheckedChange = onUpdateSoundNotifications,
                 )
                 SettingToggleRow(
-                    title = "Notification persistante",
-                    subtitle = "Maintient les appels actifs en arrière-plan.",
+                    title = stringResource(R.string.settings_persistent_title),
+                    subtitle = stringResource(R.string.settings_persistent_subtitle),
                     checked = settings.persistentNotificationsEnabled,
                     onCheckedChange = onUpdatePersistentNotifications,
                 )
@@ -112,8 +115,8 @@ fun SettingsScreen(
         // 4. Audio Quality Settings
         item(key = "settings_audio") {
             ModernSectionCard(
-                title = "Qualité audio",
-                subtitle = "Qualité de la voix pendant les appels",
+                title = stringResource(R.string.settings_audio_title),
+                subtitle = stringResource(R.string.settings_audio_subtitle),
                 icon = Icons.Rounded.GraphicEq,
             ) {
                 FlowRow(
@@ -123,7 +126,7 @@ fun SettingsScreen(
                     AudioQualityProfile.entries.forEach { profile ->
                         MonochromeFilterChip(
                             selected = settings.audioQuality == profile,
-                            label = state.formatAudioQualityLabel(profile),
+                            label = profile.localizedLabel(),
                             onClick = { onUpdateAudioQuality(profile) },
                         )
                     }
@@ -134,19 +137,19 @@ fun SettingsScreen(
         // 5. Bluetooth Preferences & Auto-Reconnect
         item(key = "settings_bluetooth") {
             ModernSectionCard(
-                title = "Bluetooth",
-                subtitle = "Découverte des contacts et reconnexion",
+                title = stringResource(R.string.settings_bluetooth_title),
+                subtitle = stringResource(R.string.settings_bluetooth_subtitle),
                 icon = Icons.Rounded.Bluetooth,
             ) {
                 SettingToggleRow(
-                    title = "Découverte à proximité",
-                    subtitle = "Permet de détecter les contacts autour de vous.",
+                    title = stringResource(R.string.settings_ble_title),
+                    subtitle = stringResource(R.string.settings_ble_subtitle),
                     checked = settings.bleDiscoveryEnabled,
                     onCheckedChange = onUpdateBleDiscovery,
                 )
                 SettingToggleRow(
-                    title = "Reconnexion automatique",
-                    subtitle = "Reconnecte automatiquement après une coupure.",
+                    title = stringResource(R.string.settings_autoreconnect_title),
+                    subtitle = stringResource(R.string.settings_autoreconnect_subtitle),
                     checked = settings.autoReconnectEnabled,
                     onCheckedChange = onUpdateAutoReconnect,
                 )
@@ -156,8 +159,8 @@ fun SettingsScreen(
         // 7. Privacy & Verification
         item(key = "settings_privacy") {
             ModernSectionCard(
-                title = "Confidentialité et sécurité",
-                subtitle = "Protection de vos appels et messages",
+                title = stringResource(R.string.settings_privacy_title),
+                subtitle = stringResource(R.string.settings_privacy_subtitle),
                 icon = Icons.Rounded.Security,
             ) {
                 FlowRow(
@@ -167,14 +170,14 @@ fun SettingsScreen(
                     PrivacyAuthPolicy.entries.forEach { policy ->
                         MonochromeFilterChip(
                             selected = settings.privacyPolicy == policy,
-                            label = state.formatPrivacyPolicyLabel(policy),
+                            label = policy.localizedLabel(),
                             onClick = { onUpdatePrivacyPolicy(policy) },
                         )
                     }
                 }
                 if (state.trustedPeers.isNotEmpty()) {
                     Text(
-                        text = "Contacts enregistrés (${state.trustedPeers.size}) :",
+                        text = stringResource(R.string.settings_trusted_peers, state.trustedPeers.size),
                         style = MaterialTheme.typography.titleSmall,
                         color = AmoledPalette.TextPrimary,
                     )
@@ -191,18 +194,18 @@ fun SettingsScreen(
                                     color = AmoledPalette.TextPrimary,
                                 )
                                 Text(
-                                    text = if (peer.verifiedByUser) "Contact vérifié" else "Non vérifié",
+                                    text = stringResource(if (peer.verifiedByUser) R.string.settings_peer_verified else R.string.settings_peer_unverified),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AmoledPalette.TextSecondary,
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 SecondaryActionButton(
-                                    text = if (peer.verifiedByUser) "Retirer" else "Vérifier",
+                                    text = stringResource(if (peer.verifiedByUser) R.string.settings_btn_remove_verify else R.string.settings_btn_verify),
                                     onClick = { onToggleTrustedPeerVerified(peer) },
                                 )
                                 SecondaryActionButton(
-                                    text = "Suppr.",
+                                    text = stringResource(R.string.action_delete_short),
                                     onClick = { onRemoveTrustedPeer(peer.nodeIdHex) },
                                 )
                             }
@@ -215,11 +218,11 @@ fun SettingsScreen(
         // 8. Reset
         item(key = "settings_reset") {
             ModernSectionCard(
-                title = "Réinitialisation",
+                title = stringResource(R.string.settings_reset_title),
                 icon = Icons.Rounded.RestartAlt,
             ) {
                 SecondaryActionButton(
-                    text = "Réinitialiser les réglages par défaut",
+                    text = stringResource(R.string.settings_btn_reset_defaults),
                     onClick = onResetDefaults,
                     icon = Icons.Rounded.RestartAlt,
                     modifier = Modifier.fillMaxWidth(),
@@ -230,13 +233,13 @@ fun SettingsScreen(
         // 8b. Messaging
         item(key = "settings_messaging") {
             ModernSectionCard(
-                title = "Messagerie",
-                subtitle = "Options des conversations",
+                title = stringResource(R.string.settings_messaging_title),
+                subtitle = stringResource(R.string.settings_messaging_subtitle),
                 icon = Icons.Rounded.ChatBubbleOutline,
             ) {
                 SettingToggleRow(
-                    title = "Accusés de lecture",
-                    subtitle = "Confirme quand un message est lu.",
+                    title = stringResource(R.string.settings_read_receipts_title),
+                    subtitle = stringResource(R.string.settings_read_receipts_subtitle),
                     checked = settings.messagingReadReceiptsEnabled,
                     onCheckedChange = onUpdateMessagingReadReceipts,
                 )
@@ -246,12 +249,12 @@ fun SettingsScreen(
         // 9. About DialMesh
         item(key = "settings_about") {
             ModernSectionCard(
-                title = "À propos de DialMesh",
-                subtitle = "Version ${BuildConfig.VERSION_NAME}",
+                title = stringResource(R.string.settings_about_title),
+                subtitle = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
                 icon = Icons.Rounded.Info,
             ) {
                 Text(
-                    text = "Appels vocaux et messages privés hors ligne par Bluetooth.\nSans Internet, sans serveur et sans localisation.",
+                    text = stringResource(R.string.settings_about_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )

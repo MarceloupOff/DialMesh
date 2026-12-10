@@ -1,9 +1,11 @@
 package com.dialmesh.app.viewmodel
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dialmesh.app.BuildConfig
+import com.dialmesh.app.R
 import com.dialmesh.app.di.DialMeshContainer
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.model.CallScreenUiState
@@ -68,6 +70,9 @@ class MainViewModel(
     private val navSlice = MutableStateFlow(LocalNavSlice())
     private var bannerClearJob: Job? = null
     private var lastObservedTrafficBytes: Long = 0L
+
+    private fun str(@StringRes resId: Int, fallback: String, vararg args: Any): String =
+        container.getString(resId, *args) ?: fallback
 
     private val localIdentity = container.securityManager.localIdentity
     private val localNodeIdHex = localIdentity.nodeIdHex
@@ -238,7 +243,7 @@ class MainViewModel(
 
     fun refreshBluetoothHardware() {
         container.transportManager.refreshHardwareAndSnapshot()
-        postBanner("Capacités matérielles Bluetooth actualisées.")
+        postBanner(str(R.string.banner_hw_refreshed, "Bluetooth hardware capabilities refreshed."))
     }
 
     fun selectDialTarget(peerKey: String) {
@@ -253,9 +258,9 @@ class MainViewModel(
             container.connectionManager.startBoundedDiscovery()
         }
         if (!ok) {
-            postBanner("Impossible de lancer le scan Bluetooth (vérifiez la radio et les autorisations).")
+            postBanner(str(R.string.banner_scan_failed, "Unable to start Bluetooth scan."))
         } else {
-            postBanner("Scan Bluetooth Classic + BLE lancé…")
+            postBanner(str(R.string.banner_scan_started, "Bluetooth Classic + BLE scan started…"))
         }
     }
 
@@ -266,12 +271,12 @@ class MainViewModel(
     fun refreshBondedDevices() {
         container.connectionManager.refreshBondedDevices()
         container.transportManager.refreshHardwareAndSnapshot()
-        postBanner("Appareils associés actualisés.")
+        postBanner(str(R.string.banner_bonded_refreshed, "Paired devices refreshed."))
     }
 
     fun connectRfcommToPeer(peer: PeerListItemUi) {
         val address = peer.bluetoothAddress ?: run {
-            postBanner("Adresse Bluetooth inconnue pour ce nœud.")
+            postBanner(str(R.string.banner_bt_addr_unknown, "Unknown Bluetooth address."))
             return
         }
         val decision = container.transportManager.selectTransportForPeer(address, requireVoice = true)
@@ -289,17 +294,18 @@ class MainViewModel(
 
         val autoReconnect = container.settingsRepository.settings.value.autoReconnectEnabled
         viewModelScope.launch {
-            postBanner("Connexion RFCOMM vers ${peer.displayName}…")
+            postBanner(str(R.string.banner_connecting_rfcomm, "Connecting RFCOMM to ${peer.displayName}…", peer.displayName))
             val result = container.connectionManager.connectToAddress(
                 address = address,
                 enableAutoReconnect = autoReconnect,
             )
             result.fold(
                 onSuccess = { info ->
-                    postBanner("Connecté en RFCOMM à ${info.displayName} (${info.nodeId.shortId()}).")
+                    postBanner(str(R.string.banner_connected_rfcomm, "Connected via RFCOMM to ${info.displayName}.", info.displayName, info.nodeId.shortId()))
                 },
                 onFailure = { err ->
-                    postBanner("Échec de liaison RFCOMM : ${err.message ?: "hors de portée"}")
+                    val errDetail = err.message ?: str(R.string.banner_out_of_range, "out of range")
+                    postBanner(str(R.string.banner_rfcomm_failed, "RFCOMM link failed: $errDetail", errDetail))
                 },
             )
         }
@@ -315,14 +321,17 @@ class MainViewModel(
         peer.bluetoothAddress?.let { addr ->
             container.transportManager.bleGattTransport.disconnectClient(addr)
         }
-        postBanner("Connexion fermée avec ${peer.displayName}.")
+        postBanner(str(R.string.banner_conn_closed, "Connection closed with ${peer.displayName}.", peer.displayName))
     }
 
     fun togglePeerFavorite(peer: PeerListItemUi) {
         viewModelScope.launch {
             val next = !peer.isFavorite
             container.peerProfileStore.setFavorite(peer.profileKey, next)
-            postBanner(if (next) "${peer.displayName} ajouté aux favoris." else "${peer.displayName} retiré des favoris.")
+            postBanner(
+                if (next) str(R.string.banner_fav_added, "${peer.displayName} added to favorites.", peer.displayName)
+                else str(R.string.banner_fav_removed, "${peer.displayName} removed from favorites.", peer.displayName),
+            )
         }
     }
 
@@ -344,20 +353,20 @@ class MainViewModel(
         viewModelScope.launch {
             container.peerProfileStore.setCustomAlias(profileKey, alias)
             dismissRenamePeerDialog()
-            postBanner("Nom local de l'appareil mis à jour.")
+            postBanner(str(R.string.banner_alias_updated, "Local device name updated."))
         }
     }
 
     fun clearConnectionHistory() {
         viewModelScope.launch {
             container.peerProfileStore.clearHistory()
-            postBanner("Historique des connexions effacé.")
+            postBanner(str(R.string.banner_history_cleared, "Connection history cleared."))
         }
     }
 
     fun startCallToPeer(peer: PeerListItemUi) {
         if (!peer.isVoiceCapable) {
-            postBanner("Appel vocal impossible : ${peer.displayName} est BLE uniquement (RFCOMM requis).")
+            postBanner(str(R.string.banner_call_ble_only, "Voice call unavailable: ${peer.displayName} is BLE only.", peer.displayName))
             return
         }
         navigateTo(DialMeshScreen.CALL)
@@ -374,7 +383,7 @@ class MainViewModel(
                 )
                 navSlice.value = navSlice.value.copy(pendingDialPeerName = null)
                 if (!started) {
-                    postBanner("Impossible de démarrer l'appel (session active ou permission micro manquante).")
+                    postBanner(str(R.string.banner_call_start_failed, "Unable to start call."))
                 }
                 return
             }
@@ -383,7 +392,7 @@ class MainViewModel(
         val btAddress = peer.bluetoothAddress
         if (btAddress.isNullOrBlank()) {
             navSlice.value = navSlice.value.copy(pendingDialPeerName = null)
-            postBanner("Identifiant du correspondant introuvable.")
+            postBanner(str(R.string.banner_peer_id_not_found, "Contact ID not found."))
             return
         }
 
@@ -403,12 +412,12 @@ class MainViewModel(
                     )
                     navSlice.value = navSlice.value.copy(pendingDialPeerName = null)
                     if (!started) {
-                        postBanner("Impossible de lancer l'appel vers ${peerInfo.displayName}.")
+                        postBanner(str(R.string.banner_call_launch_failed, "Unable to call ${peerInfo.displayName}.", peerInfo.displayName))
                     }
                 },
                 onFailure = {
                     navSlice.value = navSlice.value.copy(pendingDialPeerName = null)
-                    postBanner("Impossible de joindre ${peer.displayName}.")
+                    postBanner(str(R.string.banner_peer_unreachable, "Unable to reach ${peer.displayName}.", peer.displayName))
                 },
             )
         }
@@ -419,7 +428,7 @@ class MainViewModel(
         if (ok) {
             navigateTo(DialMeshScreen.CALL)
         } else {
-            postBanner("Impossible d'accepter l'appel (vérifiez la permission microphone).")
+            postBanner(str(R.string.banner_call_accept_failed, "Unable to accept call."))
         }
     }
 
@@ -444,7 +453,7 @@ class MainViewModel(
 
     fun selectAudioRoute(route: AudioRouteType) {
         container.callController.selectAudioRoute(route)
-        postBanner("Sortie audio : ${route.frenchLabel}")
+        postBanner(str(R.string.banner_audio_output, "Audio output: ${route.frenchLabel}", route.frenchLabel))
     }
 
     fun openSafetyVerificationForCurrentCall() {
@@ -522,14 +531,14 @@ class MainViewModel(
     fun removeTrustedPeer(nodeIdHex: String) {
         viewModelScope.launch {
             container.trustedPeerStore.removePeer(nodeIdHex)
-            postBanner("Pair retiré de la liste locale.")
+            postBanner(str(R.string.banner_peer_removed, "Contact removed from local list."))
         }
     }
 
     fun updateDisplayName(name: String) {
         viewModelScope.launch {
             container.settingsRepository.updateDisplayName(name)
-            postBanner("Nom du nœud mis à jour.")
+            postBanner(str(R.string.banner_node_name_updated, "Node name updated."))
         }
     }
 
@@ -578,7 +587,7 @@ class MainViewModel(
     fun updateAudioQuality(profile: AudioQualityProfile) {
         viewModelScope.launch {
             container.settingsRepository.updateAudioQuality(profile)
-            postBanner("Qualité Opus : ${profile.targetBitrateBps / 1000} kbps.")
+            postBanner(str(R.string.banner_opus_quality, "Opus quality: ${profile.targetBitrateBps / 1000} kbps.", profile.targetBitrateBps / 1000))
         }
     }
 
@@ -629,12 +638,12 @@ class MainViewModel(
         if (nodeHex.isNullOrBlank()) {
             val addr = peer.bluetoothAddress
             if (addr.isNullOrBlank()) {
-                postBanner("Connectez d'abord cet appareil en RFCOMM pour échanger sa clé E2EE.")
+                postBanner(str(R.string.banner_msg_connect_first, "Connect this device via RFCOMM first."))
                 return
             }
             val autoReconnect = container.settingsRepository.settings.value.autoReconnectEnabled
             viewModelScope.launch {
-                postBanner("Connexion RFCOMM avec ${peer.displayName} pour ouvrir la messagerie…")
+                postBanner(str(R.string.banner_msg_connecting, "Connecting RFCOMM with ${peer.displayName}…", peer.displayName))
                 container.connectionManager.connectToAddress(addr, enableAutoReconnect = autoReconnect).fold(
                     onSuccess = { info ->
                         val conv = container.messagingEngine.openConversation(
@@ -649,7 +658,8 @@ class MainViewModel(
                         )
                     },
                     onFailure = { err ->
-                        postBanner("Connexion RFCOMM impossible : ${err.message ?: "appareil hors de portée"}")
+                        val errDetail = err.message ?: str(R.string.banner_out_of_range, "out of range")
+                        postBanner(str(R.string.banner_msg_conn_failed, "RFCOMM connection failed: $errDetail", errDetail))
                     },
                 )
             }
@@ -671,6 +681,7 @@ class MainViewModel(
     }
 
     fun openConversationById(conversationIdHex: String) {
+        container.messageNotificationManager?.cancelForConversation(conversationIdHex)
         navSlice.value = navSlice.value.copy(
             currentScreen = DialMeshScreen.MESSAGES,
             activeConversationIdHex = conversationIdHex,
@@ -693,7 +704,20 @@ class MainViewModel(
         viewModelScope.launch {
             val res = container.messagingEngine.sendTextMessage(conversationIdHex, text)
             res.onFailure { err ->
-                postBanner(err.message ?: "Impossible d'envoyer le message.")
+                postBanner(err.message ?: str(R.string.banner_msg_send_failed, "Unable to send message."))
+            }
+        }
+    }
+
+    fun sendMediaChunks(conversationIdHex: String, chunks: List<String>) {
+        if (chunks.isEmpty()) return
+        viewModelScope.launch {
+            for (chunk in chunks) {
+                val res = container.messagingEngine.sendTextMessage(conversationIdHex, chunk)
+                if (res.isFailure) {
+                    postBanner(res.exceptionOrNull()?.message ?: str(R.string.banner_msg_send_failed, "Unable to send message."))
+                    break
+                }
             }
         }
     }
@@ -701,14 +725,17 @@ class MainViewModel(
     fun retryTextMessage(messageIdHex: String) {
         viewModelScope.launch {
             val ok = container.messagingEngine.retryMessage(messageIdHex)
-            postBanner(if (ok) "Nouvelle tentative d'envoi RFCOMM lancée." else "En attente de reconnexion RFCOMM.")
+            postBanner(
+                if (ok) str(R.string.banner_msg_retry_started, "RFCOMM resend attempt started.")
+                else str(R.string.banner_msg_waiting_reconnect, "Waiting for RFCOMM reconnection."),
+            )
         }
     }
 
     fun deleteTextMessage(messageIdHex: String) {
         viewModelScope.launch {
             container.messagingEngine.deleteMessage(messageIdHex)
-            postBanner("Message supprimé localement.")
+            postBanner(str(R.string.banner_msg_deleted, "Message deleted locally."))
         }
     }
 
@@ -721,7 +748,7 @@ class MainViewModel(
                     showConversationInfo = false,
                 )
             }
-            postBanner("Conversation supprimée localement.")
+            postBanner(str(R.string.banner_conv_deleted, "Conversation deleted locally."))
         }
     }
 
@@ -734,13 +761,13 @@ class MainViewModel(
     fun resetSettingsToDefaults() {
         viewModelScope.launch {
             container.settingsRepository.resetToDefaults()
-            postBanner("Paramètres réinitialisés (Mode relais OFF, Silencieux par défaut).")
+            postBanner(str(R.string.banner_settings_reset, "Settings reset to defaults."))
         }
     }
 
     fun clearDiagnosticLogs() {
         container.logger.clear()
-        postBanner("Journal technique effacé.")
+        postBanner(str(R.string.banner_logs_cleared, "Technical log cleared."))
     }
 
     fun postBanner(message: String) {

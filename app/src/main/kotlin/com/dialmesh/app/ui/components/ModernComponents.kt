@@ -74,11 +74,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.dialmesh.app.R
 import com.dialmesh.app.ui.theme.AmoledPalette
 import com.dialmesh.app.ui.theme.DialMeshMotion
 import com.dialmesh.app.ui.theme.LocalHapticsEnabled
@@ -366,7 +368,7 @@ fun ExpandableSectionCard(
             }
             Icon(
                 imageVector = Icons.Rounded.ExpandMore,
-                contentDescription = if (expanded) "Replier" else "Déplier",
+                contentDescription = stringResource(if (expanded) R.string.action_collapse else R.string.action_expand),
                 tint = AmoledPalette.IconSecondary,
                 modifier = Modifier
                     .size(22.dp)
@@ -857,7 +859,7 @@ fun SettingsOverflowMenuButton(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "Plus d'options",
+                    contentDescription = stringResource(R.string.action_more_options),
                     tint = AmoledPalette.TextPrimary,
                     modifier = Modifier.size(20.dp),
                 )
@@ -874,7 +876,7 @@ fun SettingsOverflowMenuButton(
             DropdownMenuItem(
                 text = {
                     Text(
-                        text = "Paramètres",
+                        text = stringResource(R.string.nav_settings),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = AmoledPalette.TextPrimary,

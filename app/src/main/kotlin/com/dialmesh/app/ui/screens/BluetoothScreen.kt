@@ -22,9 +22,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dialmesh.app.R
 import com.dialmesh.app.model.AppUiState
+import com.dialmesh.app.ui.localizedLabel
 import com.dialmesh.app.ui.components.ExpandableSectionCard
 import com.dialmesh.app.ui.components.MetricTile
 import com.dialmesh.app.ui.components.ModernSectionCard
@@ -64,24 +67,24 @@ fun BluetoothScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SecondaryActionButton(
-                        text = "Retour",
+                        text = stringResource(R.string.nav_back),
                         onClick = onNavigateBack,
                         icon = Icons.AutoMirrored.Rounded.ArrowBack,
                     )
                     SecondaryActionButton(
-                        text = "Actualiser",
+                        text = stringResource(R.string.action_refresh),
                         onClick = onRefreshHardware,
                         icon = Icons.Rounded.Refresh,
                     )
                 }
                 Column {
                     Text(
-                        text = "Technologies Bluetooth",
+                        text = stringResource(R.string.bt_tech_title),
                         style = MaterialTheme.typography.headlineMedium,
                         color = AmoledPalette.TextPrimary,
                     )
                     Text(
-                        text = "Capacités matérielles et état réel de chaque couche",
+                        text = stringResource(R.string.bt_tech_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
@@ -91,9 +94,12 @@ fun BluetoothScreen(
 
         // Hardware & Android Summary
         item(key = "bt_hardware") {
+            val deviceFallback = stringResource(R.string.bt_tech_device_fallback)
+            val yesLabel = stringResource(R.string.common_yes)
+            val noLabel = stringResource(R.string.common_no)
             ModernSectionCard(
-                title = "Matériel & Android",
-                subtitle = "${hw.deviceManufacturer.ifBlank { "Android" }} ${hw.deviceModel.ifBlank { "Appareil" }} • Android ${hw.androidVersionRelease.ifBlank { "?" }} (API ${hw.androidSdkInt})",
+                title = stringResource(R.string.bt_tech_hardware_title),
+                subtitle = "${hw.deviceManufacturer.ifBlank { "Android" }} ${hw.deviceModel.ifBlank { deviceFallback }} • Android ${hw.androidVersionRelease.ifBlank { "?" }} (API ${hw.androidSdkInt})",
                 icon = Icons.Rounded.Memory,
             ) {
                 Row(
@@ -101,13 +107,13 @@ fun BluetoothScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     MetricTile(
-                        label = "Liens voix RFCOMM",
+                        label = stringResource(R.string.bt_tech_metric_rfcomm),
                         value = "${tm.activeVoiceLinkCount}",
                         emphasized = tm.activeVoiceLinkCount > 0,
                         modifier = Modifier.weight(1f),
                     )
                     MetricTile(
-                        label = "Signalisation GATT",
+                        label = stringResource(R.string.bt_tech_metric_gatt),
                         value = "${tm.activeSignalingOnlyLinkCount}",
                         emphasized = tm.activeSignalingOnlyLinkCount > 0,
                         modifier = Modifier.weight(1f),
@@ -115,10 +121,10 @@ fun BluetoothScreen(
                 }
                 Text(
                     text = buildString {
-                        append("Multi-Adv BLE : ${if (hw.isMultipleAdvertisementSupported) "Oui" else "Non"}")
-                        append(" • Extended Adv : ${if (hw.isExtendedAdvertisingSupported) "Oui" else "Non"}")
-                        append(" • 2M PHY : ${if (hw.isLe2MPhySupported) "Oui" else "Non"}")
-                        append(" • Coded PHY : ${if (hw.isLeCodedPhySupported) "Oui" else "Non"}")
+                        append("Multi-Adv BLE : ${if (hw.isMultipleAdvertisementSupported) yesLabel else noLabel}")
+                        append(" • Extended Adv : ${if (hw.isExtendedAdvertisingSupported) yesLabel else noLabel}")
+                        append(" • 2M PHY : ${if (hw.isLe2MPhySupported) yesLabel else noLabel}")
+                        append(" • Coded PHY : ${if (hw.isLeCodedPhySupported) yesLabel else noLabel}")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
@@ -129,13 +135,13 @@ fun BluetoothScreen(
         // Full Inspected Technology Matrix
         item(key = "bt_matrix") {
             ModernSectionCard(
-                title = "Matrice des technologies",
-                subtitle = "Statut vérifié en temps réel via les API Android",
+                title = stringResource(R.string.bt_tech_matrix_title),
+                subtitle = stringResource(R.string.bt_tech_matrix_subtitle),
                 icon = Icons.Rounded.Bluetooth,
                 trailing = if (!state.permissions.allBluetoothGranted) {
                     {
                         SecondaryActionButton(
-                            text = "Permissions",
+                            text = stringResource(R.string.bt_tech_btn_permissions),
                             onClick = onRequestPermissions,
                         )
                     }
@@ -169,12 +175,12 @@ fun BluetoothScreen(
                                 )
                             }
                             MonochromeStatusBadge(
-                                label = status.frenchLabel,
+                                label = status.localizedLabel(),
                                 tone = technologyStatusTone(status),
                             )
                         }
                         Text(
-                            text = detail?.detail ?: "Non évalué",
+                            text = detail?.detail ?: stringResource(R.string.bt_tech_not_evaluated),
                             style = MaterialTheme.typography.bodySmall,
                             color = AmoledPalette.TextSecondary,
                         )
@@ -190,8 +196,8 @@ fun BluetoothScreen(
         if (tm.selectionHistory.isNotEmpty()) {
             item(key = "bt_selection_history") {
                 ExpandableSectionCard(
-                    title = "Décisions du moteur de transport",
-                    subtitle = "${tm.selectionHistory.size} décision(s) enregistrée(s)",
+                    title = stringResource(R.string.bt_tech_decisions_title),
+                    subtitle = stringResource(R.string.bt_tech_decisions_subtitle, tm.selectionHistory.size),
                     icon = Icons.Rounded.SwapHoriz,
                     initiallyExpanded = true,
                 ) {
@@ -215,12 +221,12 @@ fun BluetoothScreen(
                                 MonochromeStatusBadge(
                                     label = dec.selectedVoiceTransport?.shortLabel
                                         ?: dec.selectedSignalingTransport?.shortLabel
-                                        ?: "Indisponible",
+                                        ?: stringResource(R.string.bt_tech_unavailable),
                                     tone = if (dec.isVoiceReady) MonochromeTone.SOLID_WHITE else MonochromeTone.OUTLINED_WHITE,
                                 )
                             }
                             Text(
-                                text = "${dec.peerMode.frenchLabel} • ${dec.reason}",
+                                text = "${dec.peerMode.localizedLabel()} • ${dec.reason}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AmoledPalette.TextSecondary,
                             )
@@ -233,15 +239,13 @@ fun BluetoothScreen(
         // Expandable Technical Notes
         item(key = "bt_notes") {
             ExpandableSectionCard(
-                title = "Transport réseau vs audio local & SIG Mesh",
-                subtitle = "Architecture Bluetooth multi-couches DialMesh",
+                title = stringResource(R.string.bt_tech_notes_title),
+                subtitle = stringResource(R.string.bt_tech_notes_subtitle),
                 icon = Icons.Rounded.Headphones,
                 initiallyExpanded = false,
             ) {
                 Text(
-                    text = "• Transport réseau : Bluetooth Classic RFCOMM porte la voix Opus E2EE et le Mesh multi-sauts. BLE & GATT servent à la découverte, l'échange de capacités et la signalisation uniquement.\n" +
-                        "• Audio local : A2DP, HFP et LE Audio (LC3) gèrent uniquement le périphérique d'écoute et de microphone local.\n" +
-                        "• Bluetooth Mesh (SIG) : volontairement non embarqué car inadapté au streaming vocal temps réel.",
+                    text = stringResource(R.string.bt_tech_notes_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )

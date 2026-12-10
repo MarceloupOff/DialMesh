@@ -46,12 +46,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.dialmesh.app.R
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.model.CallVisualPhase
+import com.dialmesh.app.ui.localizedLabel
 import com.dialmesh.app.ui.components.ActiveMicIndicator
 import com.dialmesh.app.ui.components.CircularCallButton
 import com.dialmesh.app.ui.components.ConnectingArcIndicator
@@ -171,7 +174,7 @@ fun CallScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Bluetooth,
-                            contentDescription = "Appels Bluetooth",
+                            contentDescription = stringResource(R.string.call_cd_bt_calls),
                             tint = Color.White,
                             modifier = Modifier.size(48.dp),
                         )
@@ -179,7 +182,11 @@ fun CallScreen(
                 }
 
                 Text(
-                    text = call.peerDisplayName,
+                    text = if (call.peerDisplayName == "Aucun correspondant") {
+                        stringResource(R.string.call_no_peer)
+                    } else {
+                        call.peerDisplayName
+                    },
                     style = MaterialTheme.typography.headlineMedium,
                     color = AmoledPalette.TextPrimary,
                     textAlign = TextAlign.Center,
@@ -191,7 +198,7 @@ fun CallScreen(
                 ) {
                     ConnectingArcIndicator(isConnecting = isConnectingPhase, size = 16.dp)
                     AnimatedContent(
-                        targetState = call.phase.frenchLabel,
+                        targetState = call.phase.localizedLabel(),
                         transitionSpec = {
                             fadeIn(tween(if (reduceMotion) 1 else DialMeshMotion.FAST_MS)) togetherWith
                                 fadeOut(tween(if (reduceMotion) 1 else DialMeshMotion.FAST_MS))
@@ -234,11 +241,13 @@ fun CallScreen(
                 // Security & Active Mic Badges
                 if (call.securityLevel != null) {
                     MonochromeStatusBadge(
-                        label = when (call.securityLevel) {
-                            SecurityLevel.VERIFIED_E2EE -> "Appel vérifié"
-                            SecurityLevel.TOFU_AUTHENTICATED_E2EE -> "Appel chiffré"
-                            else -> "Chiffré"
-                        },
+                        label = stringResource(
+                            when (call.securityLevel) {
+                                SecurityLevel.VERIFIED_E2EE -> R.string.call_badge_verified
+                                SecurityLevel.TOFU_AUTHENTICATED_E2EE -> R.string.call_badge_encrypted
+                                else -> R.string.call_badge_encrypted_short
+                            },
+                        ),
                         tone = if (call.isPeerVerified) MonochromeTone.SOLID_WHITE else MonochromeTone.OUTLINED_WHITE,
                     )
                 }
@@ -260,7 +269,7 @@ fun CallScreen(
                     CallVisualPhase.INCOMING_RINGING -> {
                         ModernSectionCard(borderColor = AmoledPalette.TextPrimary) {
                             Text(
-                                text = "Appel entrant",
+                                text = stringResource(R.string.call_incoming_label),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AmoledPalette.TextSecondary,
                                 textAlign = TextAlign.Center,
@@ -273,13 +282,13 @@ fun CallScreen(
                             ) {
                                 CircularCallButton(
                                     icon = Icons.Rounded.CallEnd,
-                                    label = "Refuser",
+                                    label = stringResource(R.string.call_btn_reject),
                                     onClick = onRejectIncoming,
                                     buttonSize = 68.dp,
                                 )
                                 CircularCallButton(
                                     icon = Icons.Rounded.Call,
-                                    label = "Accepter",
+                                    label = stringResource(R.string.call_btn_accept),
                                     onClick = onAcceptIncoming,
                                     isEmphasized = true,
                                     buttonSize = 68.dp,
@@ -305,19 +314,19 @@ fun CallScreen(
                             ) {
                                 CircularCallButton(
                                     icon = if (call.isMicMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                                    label = if (call.isMicMuted) "Muet" else "Micro",
+                                    label = stringResource(if (call.isMicMuted) R.string.call_btn_muted else R.string.call_btn_mic),
                                     onClick = onToggleMute,
                                     isActive = call.isMicMuted,
                                 )
                                 CircularCallButton(
                                     icon = Icons.Rounded.SpeakerPhone,
-                                    label = if (call.isSpeakerphoneOn) "Haut-parleur" else "Écouteur",
+                                    label = stringResource(if (call.isSpeakerphoneOn) R.string.call_btn_speaker else R.string.call_btn_earpiece),
                                     onClick = onToggleSpeakerphone,
                                     isActive = call.isSpeakerphoneOn,
                                 )
                                 CircularCallButton(
                                     icon = Icons.Rounded.VerifiedUser,
-                                    label = "Empreinte",
+                                    label = stringResource(R.string.call_btn_fingerprint),
                                     onClick = onOpenSafetyVerification,
                                     enabled = call.safetyFingerprint != null,
                                     isActive = call.isPeerVerified,
@@ -325,7 +334,7 @@ fun CallScreen(
                             }
                             CircularCallButton(
                                 icon = Icons.Rounded.CallEnd,
-                                label = "Raccrocher",
+                                label = stringResource(R.string.call_btn_hangup),
                                 onClick = onHangUp,
                                 isEmphasized = true,
                                 buttonSize = 72.dp,
@@ -336,12 +345,12 @@ fun CallScreen(
                     else -> {
                         ModernSectionCard {
                             Text(
-                                text = call.statusDetailMessage ?: "Sélectionnez un contact connecté pour démarrer un appel.",
+                                text = call.statusDetailMessage ?: stringResource(R.string.call_idle_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AmoledPalette.TextSecondary,
                             )
                             PrimaryActionButton(
-                                text = "Choisir un correspondant",
+                                text = stringResource(R.string.call_btn_choose_peer),
                                 onClick = onNavigateToContacts,
                                 icon = Icons.Rounded.Contacts,
                                 modifier = Modifier.fillMaxWidth(),
@@ -357,8 +366,8 @@ fun CallScreen(
             item(key = "call_route_audio") {
                 ExpandableSectionCard(
                     modifier = Modifier.staggeredEntrance(2),
-                    title = "Sortie audio",
-                    subtitle = call.activeAudioRoute.frenchLabel,
+                    title = stringResource(R.string.call_audio_output_title),
+                    subtitle = call.activeAudioRoute.localizedLabel(),
                     icon = Icons.Rounded.Headphones,
                     initiallyExpanded = false,
                 ) {
@@ -371,7 +380,7 @@ fun CallScreen(
                             FilterChip(
                                 selected = selected,
                                 onClick = { onSelectAudioRoute(route) },
-                                label = { Text(route.frenchLabel) },
+                                label = { Text(route.localizedLabel()) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = AmoledPalette.TextPrimary,
                                     selectedLabelColor = AmoledPalette.PureBlack,
@@ -385,17 +394,18 @@ fun CallScreen(
                             )
                         }
                     }
+                    val routePath = if (call.routePathLabels.isNotEmpty()) {
+                        call.routePathLabels.joinToString("  →  ")
+                    } else {
+                        "${stringResource(R.string.common_you)}  →  ${call.peerDisplayName}"
+                    }
                     Text(
-                        text = "Trajet : " + if (call.routePathLabels.isNotEmpty()) {
-                            call.routePathLabels.joinToString("  →  ")
-                        } else {
-                            "VOUS  →  ${call.peerDisplayName}"
-                        },
+                        text = stringResource(R.string.call_route_prefix, routePath),
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
                     Text(
-                        text = "Jitter mesuré : ${call.jitterMs.toInt()} ms",
+                        text = stringResource(R.string.call_jitter_measured, call.jitterMs.toInt()),
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextMuted,
                     )

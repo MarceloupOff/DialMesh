@@ -24,11 +24,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dialmesh.app.R
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.model.PeerListItemUi
+import com.dialmesh.app.ui.localizedLabel
 import com.dialmesh.app.ui.components.BluetoothScanRadarIndicator
 import com.dialmesh.app.ui.components.DialMeshMonochromeLogo
 import com.dialmesh.app.ui.components.ExpandableSectionCard
@@ -114,10 +117,10 @@ fun HomeScreen(
                 }
                 MonochromeStatusBadge(
                     label = when {
-                        state.callUi.isCallActiveOrPending -> "En appel"
-                        state.connectedDirectCount > 0 -> "Actif (${state.connectedDirectCount})"
-                        state.adapterState == AdapterRadioState.ON -> "Prêt"
-                        else -> "Bluetooth off"
+                        state.callUi.isCallActiveOrPending -> stringResource(R.string.home_badge_in_call)
+                        state.connectedDirectCount > 0 -> stringResource(R.string.home_badge_active, state.connectedDirectCount)
+                        state.adapterState == AdapterRadioState.ON -> stringResource(R.string.home_badge_ready)
+                        else -> stringResource(R.string.home_badge_bt_off)
                     },
                     tone = when {
                         state.callUi.isCallActiveOrPending || state.connectedDirectCount > 0 -> MonochromeTone.SOLID_WHITE
@@ -136,21 +139,21 @@ fun HomeScreen(
                 exit = DialMeshMotion.panelExit(reduceMotion, intensity),
             ) {
                 ModernSectionCard(
-                    title = if (!state.permissions.hasBluetoothCore) "Autorisations Bluetooth requises" else "Activer Bluetooth",
-                    subtitle = "100 % autonome par Bluetooth — sans Internet ni localisation.",
+                    title = stringResource(if (!state.permissions.hasBluetoothCore) R.string.home_perm_title else R.string.home_bt_enable_title),
+                    subtitle = stringResource(R.string.home_bt_subtitle),
                     icon = Icons.Rounded.Bluetooth,
                     borderColor = AmoledPalette.StrongBorder,
                 ) {
                     if (!state.permissions.hasBluetoothCore) {
                         PrimaryActionButton(
-                            text = "Autoriser Bluetooth",
+                            text = stringResource(R.string.home_btn_allow_bt),
                             onClick = onRequestBluetoothPermissions,
                             icon = Icons.Rounded.Bluetooth,
                             modifier = Modifier.fillMaxWidth(),
                         )
                     } else {
                         PrimaryActionButton(
-                            text = "Activer la radio Bluetooth",
+                            text = stringResource(R.string.home_btn_enable_bt),
                             onClick = onRequestEnableBluetooth,
                             icon = Icons.Rounded.Bluetooth,
                             modifier = Modifier.fillMaxWidth(),
@@ -168,14 +171,14 @@ fun HomeScreen(
                 exit = DialMeshMotion.panelExit(reduceMotion, intensity),
             ) {
                 ModernSectionCard(
-                    title = "Appel actif • ${state.callUi.peerDisplayName}",
-                    subtitle = state.callUi.phase.frenchLabel,
+                    title = stringResource(R.string.home_active_call_title, state.callUi.peerDisplayName),
+                    subtitle = state.callUi.phase.localizedLabel(),
                     icon = Icons.Rounded.GraphicEq,
                     containerColor = AmoledPalette.SecondarySurface,
                     borderColor = AmoledPalette.TextPrimary,
                 ) {
                     PrimaryActionButton(
-                        text = "Revenir à l'appel",
+                        text = stringResource(R.string.home_btn_return_call),
                         onClick = onNavigateToCall,
                         icon = Icons.Rounded.Call,
                         modifier = Modifier.fillMaxWidth(),
@@ -188,12 +191,10 @@ fun HomeScreen(
         item(key = "home_dashboard_metrics") {
             ModernSectionCard(
                 modifier = Modifier.staggeredEntrance(1),
-                title = "État",
-                subtitle = if (state.adapterState == AdapterRadioState.ON) {
-                    "Bluetooth actif et prêt"
-                } else {
-                    "Bluetooth désactivé"
-                },
+                title = stringResource(R.string.home_status_title),
+                subtitle = stringResource(
+                    if (state.adapterState == AdapterRadioState.ON) R.string.home_status_bt_on else R.string.home_status_bt_off,
+                ),
                 icon = Icons.Rounded.Hub,
                 trailing = {
                     BluetoothScanRadarIndicator(isScanning = isScanning, size = 44.dp)
@@ -203,8 +204,8 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MetricTile("À proximité", "${state.peers.size}", emphasized = state.peers.isNotEmpty(), modifier = Modifier.weight(1f))
-                    MetricTile("Connectés", "${state.connectedDirectCount}", emphasized = state.connectedDirectCount > 0, modifier = Modifier.weight(1f))
+                    MetricTile(stringResource(R.string.home_metric_nearby), "${state.peers.size}", emphasized = state.peers.isNotEmpty(), modifier = Modifier.weight(1f))
+                    MetricTile(stringResource(R.string.home_metric_connected), "${state.connectedDirectCount}", emphasized = state.connectedDirectCount > 0, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -213,8 +214,8 @@ fun HomeScreen(
         item(key = "home_quick_actions") {
             ModernSectionCard(
                 modifier = Modifier.staggeredEntrance(2),
-                title = "Actions rapides",
-                subtitle = "Appels et messages hors ligne par Bluetooth",
+                title = stringResource(R.string.home_quick_actions_title),
+                subtitle = stringResource(R.string.home_quick_actions_subtitle),
                 icon = Icons.Rounded.Bluetooth,
             ) {
                 Row(
@@ -222,13 +223,13 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     PrimaryActionButton(
-                        text = if (isScanning) "Arrêter" else "Rechercher",
+                        text = stringResource(if (isScanning) R.string.home_btn_stop else R.string.home_btn_search),
                         onClick = if (isScanning) onStopDiscovery else onStartDiscovery,
                         icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
                         modifier = Modifier.weight(1f),
                     )
                     SecondaryActionButton(
-                        text = if (preferredDialPeer != null) "Appeler" else "Contacts",
+                        text = stringResource(if (preferredDialPeer != null) R.string.home_btn_call else R.string.nav_contacts),
                         onClick = {
                             if (preferredDialPeer != null) onCallPeer(preferredDialPeer) else onNavigateToContacts()
                         },
@@ -242,13 +243,13 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     SecondaryActionButton(
-                        text = "Contacts",
+                        text = stringResource(R.string.nav_contacts),
                         onClick = onNavigateToContacts,
                         icon = Icons.Rounded.Contacts,
                         modifier = Modifier.weight(1f),
                     )
                     SecondaryActionButton(
-                        text = "Rendre visible",
+                        text = stringResource(R.string.home_btn_make_visible),
                         onClick = onRequestDiscoverable,
                         icon = Icons.Rounded.Bluetooth,
                         modifier = Modifier.weight(1f),
@@ -262,12 +263,12 @@ fun HomeScreen(
             item(key = "home_empty_peers") {
                 ModernSectionCard(
                     modifier = Modifier.staggeredEntrance(3),
-                    title = "Aucun contact à proximité",
-                    subtitle = "Portée directe Bluetooth ~10–30 m",
+                    title = stringResource(R.string.home_empty_peers_title),
+                    subtitle = stringResource(R.string.home_empty_peers_subtitle),
                     icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
                 ) {
                     Text(
-                        text = "Pour démarrer, rendez le second appareil visible dans DialMesh puis appuyez sur Scanner. Aucun contact fictif n'est affiché.",
+                        text = stringResource(R.string.home_empty_peers_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )

@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dialmesh.app.model.PeerListItemUi
 import com.dialmesh.app.model.RuntimePermissionsUiState
+import com.dialmesh.app.notifications.MessageNotificationManager
 import com.dialmesh.app.ui.DialMeshAppShell
 import com.dialmesh.app.ui.theme.DialMeshTheme
 import com.dialmesh.app.viewmodel.MainViewModel
@@ -60,7 +61,7 @@ class MainActivity : ComponentActivity() {
                 viewModel.startCallToPeer(peerToDial)
             }
         } else {
-            viewModel.postBanner("Permission microphone refusée — requise uniquement pendant un appel vocal.")
+            viewModel.postBanner(getString(R.string.banner_mic_denied))
         }
     }
 
@@ -74,9 +75,9 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode > 0) {
-            viewModel.postBanner("Téléphone détectable en Bluetooth pendant ${result.resultCode}s.")
+            viewModel.postBanner(getString(R.string.banner_discoverable_seconds, result.resultCode))
         } else {
-            viewModel.postBanner("Visibilité Bluetooth annulée.")
+            viewModel.postBanner(getString(R.string.banner_discoverable_cancelled))
         }
     }
 
@@ -86,6 +87,9 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        intent?.getStringExtra(MessageNotificationManager.EXTRA_CONVERSATION_ID)?.let { convId ->
+            viewModel.openConversationById(convId)
+        }
 
         syncPermissionsToViewModel()
 
@@ -171,6 +175,7 @@ class MainActivity : ComponentActivity() {
                     onOpenConversationWithPeer = viewModel::openConversationWithPeer,
                     onCloseActiveConversation = viewModel::closeActiveConversation,
                     onSendTextMessage = viewModel::sendTextMessage,
+                    onSendMediaChunks = viewModel::sendMediaChunks,
                     onRetryTextMessage = viewModel::retryTextMessage,
                     onDeleteTextMessage = viewModel::deleteTextMessage,
                     onDeleteConversation = viewModel::deleteConversation,
@@ -182,6 +187,13 @@ class MainActivity : ComponentActivity() {
                     onResetDefaults = viewModel::resetSettingsToDefaults,
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(MessageNotificationManager.EXTRA_CONVERSATION_ID)?.let { convId ->
+            viewModel.openConversationById(convId)
         }
     }
 
@@ -227,7 +239,7 @@ class MainActivity : ComponentActivity() {
         runCatching {
             enableBluetoothLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
         }.onFailure {
-            viewModel.postBanner("Impossible d'ouvrir la demande d'activation Bluetooth.")
+            viewModel.postBanner(getString(R.string.banner_bt_enable_error))
         }
     }
 
@@ -242,7 +254,7 @@ class MainActivity : ComponentActivity() {
             )
             discoverableLauncher.launch(intent)
         }.onFailure {
-            viewModel.postBanner("Demande de visibilité Bluetooth indisponible sur cet appareil.")
+            viewModel.postBanner(getString(R.string.banner_discoverable_unavailable))
         }
     }
 

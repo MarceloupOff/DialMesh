@@ -30,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.dialmesh.app.R
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -238,7 +240,11 @@ fun MeasuredTrafficPulseIndicator(
                 .background(AmoledPalette.TextPrimary.copy(alpha = pulseAlpha)),
         )
         Text(
-            text = if (totalBytes > 0L) "Trafic : ${totalBytes / 1024} Ko" else "Aucun trafic",
+            text = if (totalBytes > 0L) {
+                stringResource(R.string.anim_traffic_kb, totalBytes / 1024)
+            } else {
+                stringResource(R.string.anim_no_traffic)
+            },
             style = MaterialTheme.typography.labelSmall,
             color = if (isTrafficActive) AmoledPalette.TextPrimary else AmoledPalette.TextSecondary,
         )
@@ -280,7 +286,7 @@ fun ActiveMicIndicator(
             modifier = Modifier.size((13f * dotScale).dp),
         )
         Text(
-            text = if (clamped > 0.03f) "Micro actif • voix détectée" else "Micro actif",
+            text = stringResource(if (clamped > 0.03f) R.string.anim_mic_voice else R.string.anim_mic_active),
             style = MaterialTheme.typography.labelSmall,
             color = AmoledPalette.TextPrimary,
         )
@@ -359,7 +365,7 @@ fun RelayDataFlowIndicator(
         }
 
         Text(
-            text = if (isRelayActive) "PAIR C ($packetsForwarded)" else "INACTIF",
+            text = if (isRelayActive) "PAIR C ($packetsForwarded)" else stringResource(R.string.anim_inactive),
             style = MaterialTheme.typography.labelSmall,
             color = if (isRelayActive) AmoledPalette.TextPrimary else AmoledPalette.TextMuted,
             fontWeight = FontWeight.SemiBold,

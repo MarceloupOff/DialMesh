@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DialMesh</string>
+
+    <!-- Navigation & Common -->
+    <string name="nav_messages">Messages</string>
+    <string name="nav_contacts">Contacts</string>
+    <string name="nav_calls">Appels</string>
+    <string name="nav_settings">Paramètres</string>
+    <string name="nav_back">Retour</string>
+    <string name="action_close">Fermer</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="action_save">Enregistrer</string>
+    <string name="action_delete">Supprimer</string>
+    <string name="action_delete_short">Suppr.</string>
+    <string name="action_retry">Réessayer</string>
+    <string name="action_send">Envoyer</string>
+    <string name="action_refresh">Actualiser</string>
+    <string name="action_more_options">Plus d\'options</string>
+    <string name="action_expand">Déplier</string>
+    <string name="action_collapse">Replier</string>
+    <string name="common_yes">Oui</string>
+    <string name="common_no">Non</string>
+    <string name="common_you">VOUS</string>
+
+    <!-- Home Screen -->
+    <string name="home_badge_in_call">En appel</string>
+    <string name="home_badge_active">Actif (%1$d)</string>
+    <string name="home_badge_ready">Prêt</string>
+    <string name="home_badge_bt_off">Bluetooth off</string>
+    <string name="home_perm_title">Autorisations Bluetooth requises</string>
+    <string name="home_bt_enable_title">Activer Bluetooth</string>
+    <string name="home_bt_subtitle">100 % autonome par Bluetooth — sans Internet ni localisation.</string>
+    <string name="home_btn_allow_bt">Autoriser Bluetooth</string>
+    <string name="home_btn_enable_bt">Activer la radio Bluetooth</string>
+    <string name="home_active_call_title">Appel actif • %1$s</string>
+    <string name="home_btn_return_call">Revenir à l\'appel</string>
+    <string name="home_status_title">État</string>
+    <string name="home_status_bt_on">Bluetooth actif et prêt</string>
+    <string name="home_status_bt_off">Bluetooth désactivé</string>
+    <string name="home_metric_nearby">À proximité</string>
+    <string name="home_metric_connected">Connectés</string>
+    <string name="home_quick_actions_title">Actions rapides</string>
+    <string name="home_quick_actions_subtitle">Appels et messages hors ligne par Bluetooth</string>
+    <string name="home_btn_stop">Arrêter</string>
+    <string name="home_btn_search">Rechercher</string>
+    <string name="home_btn_call">Appeler</string>
+    <string name="home_btn_make_visible">Rendre visible</string>
+    <string name="home_empty_peers_title">Aucun contact à proximité</string>
+    <string name="home_empty_peers_subtitle">Portée directe Bluetooth ~10–30 m</string>
+    <string name="home_empty_peers_body">Pour démarrer, rendez le second appareil visible dans DialMesh puis appuyez sur Scanner. Aucun contact fictif n\'est affiché.</string>
+
+    <!-- Messages Screen -->
+    <string name="messages_subtitle">Discussions privées hors ligne</string>
+    <string name="messages_btn_new">Nouveau</string>
+    <string name="messages_filter_all">Toutes (%1$d)</string>
+    <string name="messages_filter_favorites">Favoris (%1$d)</string>
+    <string name="messages_pending_queue">%1$d en file</string>
+    <string name="messages_empty_favorites">Aucune conversation favorite</string>
+    <string name="messages_empty_all">Aucune conversation</string>
+    <string name="messages_empty_body">Sélectionnez un contact à proximité pour démarrer une discussion hors ligne.</string>
+    <string name="messages_btn_pick_contact">Choisir un contact</string>
+    <string name="messages_prefix_you">Vous : </string>
+    <string name="messages_open_conversation">Conversation ouverte (%1$s)</string>
+    <string name="messages_favorite">Favori</string>
+    <string name="messages_status_online">RFCOMM connecté • E2EE</string>
+    <string name="messages_status_offline">Hors ligne • Envoi différé en file d\'attente</string>
+    <string name="messages_info_cd">Informations conversation</string>
+    <string name="messages_e2ee_notice">Messages chiffrés de bout en bout (X25519 + ChaCha20-Poly1305 + Ed25519).</string>
+    <string name="messages_input_placeholder">Message chiffré…</string>
+    <string name="messages_relayed_tag">• Relais</string>
+    <string name="messages_new_dialog_title">Nouvelle conversation</string>
+    <string name="messages_new_dialog_desc">Sélectionnez un appareil Bluetooth Classic RFCOMM (BLE GATT ne transporte jamais les messages).</string>
+    <string name="messages_new_dialog_empty">Aucun appareil détecté. Lancez un scan Bluetooth.</string>
+    <string name="messages_ble_only_rfcomm_required">BLE uniquement — RFCOMM requis</string>
+    <string name="messages_scanning_active">Scan actif…</string>
+    <string name="messages_btn_scan">Scanner</string>
+    <string name="messages_info_dialog_title">Infos conversation</string>
+    <string name="messages_info_peer">Correspondant : %1$s</string>
+    <string name="messages_info_node_id">NodeId : %1$s</string>
+    <string name="messages_info_bt_address">Adresse BT : %1$s</string>
+    <string name="messages_info_fingerprint">Empreinte E2EE : %1$s (%2$s)</string>
+    <string name="messages_verified">Vérifiée</string>
+    <string name="messages_unverified">Non vérifiée</string>
+
+    <!-- Contacts Screen -->
+    <string name="contacts_subtitle">Contacts à proximité, favoris et historique</string>
+    <string name="contacts_scan_active">Recherche en cours</string>
+    <string name="contacts_scan_idle">Recherche en veille</string>
+    <string name="contacts_scan_detecting">Détection des contacts à proximité…</string>
+    <string name="contacts_scan_summary">%1$d connu(s) • %2$d connecté(s)</string>
+    <string name="contacts_btn_bonded">Associés</string>
+    <string name="contacts_btn_visible">Visible</string>
+    <string name="contacts_empty_favorites">Aucun favori enregistré</string>
+    <string name="contacts_empty_connected">Aucune connexion active</string>
+    <string name="contacts_empty_discovered">Aucun contact détecté lors du scan</string>
+    <string name="contacts_empty_all">Aucun contact disponible</string>
+    <string name="contacts_empty_subtitle">Appuyez sur Rechercher pour trouver des contacts autour de vous</string>
+    <string name="contacts_empty_body">Les contacts détectés ou associés à proximité apparaîtront ici.</string>
+    <string name="contacts_history_title">Historique (%1$d)</string>
+    <string name="contacts_history_subtitle">Connexions récentes sur cet appareil</string>
+    <string name="contacts_history_empty">Aucune connexion enregistrée pour le moment.</string>
+    <string name="contacts_btn_clear_history">Effacer l\'historique</string>
+    <string name="contacts_cd_send_message">Envoyer un message</string>
+    <string name="contacts_cd_remove_favorite">Retirer des favoris</string>
+    <string name="contacts_cd_add_favorite">Ajouter aux favoris</string>
+    <string name="contacts_cd_rename">Renommer</string>
+    <string name="contacts_seen_at">Vu à %1$s</string>
+    <string name="contacts_btn_disconnect">Déconnecter</string>
+    <string name="contacts_btn_calls_unavailable">Appels indisponibles</string>
+    <string name="contacts_btn_connecting">Connexion en cours…</string>
+    <string name="contacts_btn_unavailable_bt_off">Indisponible (Bluetooth off)</string>
+    <string name="contacts_btn_reconnect">Reconnecter</string>
+    <string name="contacts_btn_connect">Connecter</string>
+    <string name="contacts_btn_security">Sécurité</string>
+
+    <!-- Call Screen -->
+    <string name="call_cd_bt_calls">Appels Bluetooth</string>
+    <string name="call_badge_verified">Appel vérifié</string>
+    <string name="call_badge_encrypted">Appel chiffré</string>
+    <string name="call_badge_encrypted_short">Chiffré</string>
+    <string name="call_incoming_label">Appel entrant</string>
+    <string name="call_btn_reject">Refuser</string>
+    <string name="call_btn_accept">Accepter</string>
+    <string name="call_btn_muted">Muet</string>
+    <string name="call_btn_mic">Micro</string>
+    <string name="call_btn_speaker">Haut-parleur</string>
+    <string name="call_btn_earpiece">Écouteur</string>
+    <string name="call_btn_fingerprint">Empreinte</string>
+    <string name="call_btn_hangup">Raccrocher</string>
+    <string name="call_idle_hint">Sélectionnez un contact connecté pour démarrer un appel.</string>
+    <string name="call_btn_choose_peer">Choisir un correspondant</string>
+    <string name="call_audio_output_title">Sortie audio</string>
+    <string name="call_route_prefix">Trajet : %1$s</string>
+    <string name="call_jitter_measured">Jitter mesuré : %1$d ms</string>
+    <string name="call_no_peer">Aucun correspondant</string>
+
+    <!-- Dialogs & Overlays -->
+    <string name="incoming_banner_title">Appel entrant chiffré • %1$s</string>
+    <string name="incoming_banner_subtitle">Empreinte %1$s • Acceptation manuelle requise</string>
+    <string name="safety_dialog_title">Vérification E2EE • %1$s</string>
+    <string name="safety_dialog_desc">Comparez ce code de sécurité à 60 chiffres avec votre correspondant pour garantir l\'absence d\'interception :</string>
+    <string name="safety_dialog_short_fp">Empreinte courte : %1$s</string>
+    <string name="safety_btn_unverify">Retirer validation</string>
+    <string name="safety_btn_verify">Marquer vérifié</string>
+    <string name="rename_dialog_title">Renommer localement</string>
+    <string name="rename_dialog_desc">Nom d\'origine : %1$s. Laissez vide pour rétablir le nom Bluetooth d\'origine.</string>
+    <string name="rename_dialog_label">Alias local</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_subtitle">Notifications, audio et confidentialité</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_subtitle">Alertes d\'appels et service en arrière-plan</string>
+    <string name="settings_sound_title">Notifications sonores</string>
+    <string name="settings_sound_subtitle">Sonnerie système pour les appels entrants.</string>
+    <string name="settings_persistent_title">Notification persistante</string>
+    <string name="settings_persistent_subtitle">Maintient les appels actifs en arrière-plan.</string>
+    <string name="settings_audio_title">Qualité audio</string>
+    <string name="settings_audio_subtitle">Qualité de la voix pendant les appels</string>
+    <string name="settings_bluetooth_title">Bluetooth</string>
+    <string name="settings_bluetooth_subtitle">Découverte des contacts et reconnexion</string>
+    <string name="settings_ble_title">Découverte à proximité</string>
+    <string name="settings_ble_subtitle">Permet de détecter les contacts autour de vous.</string>
+    <string name="settings_autoreconnect_title">Reconnexion automatique</string>
+    <string name="settings_autoreconnect_subtitle">Reconnecte automatiquement après une coupure.</string>
+    <string name="settings_privacy_title">Confidentialité et sécurité</string>
+    <string name="settings_privacy_subtitle">Protection de vos appels et messages</string>
+    <string name="settings_trusted_peers">Contacts enregistrés (%1$d) :</string>
+    <string name="settings_peer_verified">Contact vérifié</string>
+    <string name="settings_peer_unverified">Non vérifié</string>
+    <string name="settings_btn_remove_verify">Retirer</string>
+    <string name="settings_btn_verify">Vérifier</string>
+    <string name="settings_reset_title">Réinitialisation</string>
+    <string name="settings_btn_reset_defaults">Réinitialiser les réglages par défaut</string>
+    <string name="settings_messaging_title">Messagerie</string>
+    <string name="settings_messaging_subtitle">Options des conversations</string>
+    <string name="settings_read_receipts_title">Accusés de lecture</string>
+    <string name="settings_read_receipts_subtitle">Confirme quand un message est lu.</string>
+    <string name="settings_about_title">À propos de DialMesh</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_body">Appels vocaux et messages privés hors ligne par Bluetooth.\nSans Internet, sans serveur et sans localisation.</string>
+
+    <!-- Bluetooth Tech Screen -->
+    <string name="bt_tech_title">Technologies Bluetooth</string>
+    <string name="bt_tech_subtitle">Capacités matérielles et état réel de chaque couche</string>
+    <string name="bt_tech_hardware_title">Matériel &amp; Android</string>
+    <string name="bt_tech_device_fallback">Appareil</string>
+    <string name="bt_tech_metric_rfcomm">Liens voix RFCOMM</string>
+    <string name="bt_tech_metric_gatt">Signalisation GATT</string>
+    <string name="bt_tech_matrix_title">Matrice des technologies</string>
+    <string name="bt_tech_matrix_subtitle">Statut vérifié en temps réel via les API Android</string>
+    <string name="bt_tech_btn_permissions">Permissions</string>
+    <string name="bt_tech_not_evaluated">Non évalué</string>
+    <string name="bt_tech_decisions_title">Décisions du moteur de transport</string>
+    <string name="bt_tech_decisions_subtitle">%1$d décision(s) enregistrée(s)</string>
+    <string name="bt_tech_unavailable">Indisponible</string>
+    <string name="bt_tech_notes_title">Transport réseau vs audio local &amp; SIG Mesh</string>
+    <string name="bt_tech_notes_subtitle">Architecture Bluetooth multi-couches DialMesh</string>
+    <string name="bt_tech_notes_body">• Transport réseau : Bluetooth Classic RFCOMM porte la voix Opus E2EE et le Mesh multi-sauts. BLE &amp; GATT servent à la découverte, l\'échange de capacités et la signalisation uniquement.\n• Audio local : A2DP, HFP et LE Audio (LC3) gèrent uniquement le périphérique d\'écoute et de microphone local.\n• Bluetooth Mesh (SIG) : volontairement non embarqué car inadapté au streaming vocal temps réel.</string>
+
+    <!-- Enum Labels -->
+    <string name="filter_all">Tous</string>
+    <string name="filter_favorites">Favoris</string>
+    <string name="filter_connected">Connectés</string>
+    <string name="filter_discovered">Détectés</string>
+
+    <string name="conn_direct_connected">Connecté</string>
+    <string name="conn_reachable_relay">Via relais</string>
+    <string name="conn_connecting">Connexion…</string>
+    <string name="conn_gatt_only">BLE Signalisation</string>
+    <string name="conn_paired_offline">Associé</string>
+    <string name="conn_discovered">Détecté</string>
+    <string name="conn_disconnected">Déconnecté</string>
+    <string name="conn_unavailable">Non disponible</string>
+
+    <string name="call_phase_idle">Prêt</string>
+    <string name="call_phase_connecting_rfcomm">Connexion Bluetooth RFCOMM…</string>
+    <string name="call_phase_handshake">Authentification E2EE (X25519 / Ed25519)…</string>
+    <string name="call_phase_dialing">Appel sortant en cours…</string>
+    <string name="call_phase_incoming">Appel entrant chiffré</string>
+    <string name="call_phase_active">Appel chiffré E2EE actif</string>
+    <string name="call_phase_reconnecting">Reconnexion / bascule de route…</string>
+    <string name="call_phase_ended">Appel terminé</string>
+
+    <string name="audio_quality_12k">12 kbps • Éco longue portée</string>
+    <string name="audio_quality_20k">20 kbps • Voix équilibrée</string>
+    <string name="audio_quality_32k">32 kbps • Haute clarté</string>
+
+    <string name="privacy_tofu">Automatique</string>
+    <string name="privacy_strict">Contacts vérifiés</string>
+
+    <string name="msg_status_pending">En attente</string>
+    <string name="msg_status_sending">Envoi…</string>
+    <string name="msg_status_sent">Envoyé</string>
+    <string name="msg_status_delivered">Reçu</string>
+    <string name="msg_status_read">Lu</string>
+    <string name="msg_status_failed">Échec</string>
+
+    <string name="audio_route_earpiece">Écouteur</string>
+    <string name="audio_route_speaker">Haut-parleur</string>
+    <string name="audio_route_wired">Casque filaire</string>
+    <string name="audio_route_bt_sco">Bluetooth HFP</string>
+    <string name="audio_route_bt_a2dp">Bluetooth A2DP</string>
+    <string name="audio_route_bt_le">LE Audio</string>
+
+    <string name="tech_status_connected">Connecté</string>
+    <string name="tech_status_available">Disponible</string>
+    <string name="tech_status_disabled">Désactivé</string>
+    <string name="tech_status_unsupported">Non supporté</string>
+    <string name="tech_status_permission_missing">Permission manquante</string>
+    <string name="tech_status_error">Erreur</string>
+
+    <!-- Banners, Animations & Extra Labels -->
+    <string name="anim_traffic_kb">Trafic : %1$d Ko</string>
+    <string name="anim_no_traffic">Aucun trafic</string>
+    <string name="anim_mic_voice">Micro actif • voix détectée</string>
+    <string name="anim_mic_active">Micro actif</string>
+    <string name="anim_inactive">INACTIF</string>
+    <string name="hist_connected">Connecté</string>
+    <string name="hist_disconnected">Déconnecté</string>
+    <string name="hist_reconnected">Reconnecté</string>
+    <string name="hist_failed">Échec</string>
+    <string name="bt_mode_classic">Classic uniquement</string>
+    <string name="bt_mode_ble">BLE uniquement</string>
+    <string name="bt_mode_dual">Dual Mode (Classic + BLE)</string>
+    <string name="bt_mode_unknown">Inconnu</string>
+    <string name="banner_mic_denied">Permission microphone refusée — requise uniquement pendant un appel vocal.</string>
+    <string name="banner_discoverable_seconds">Téléphone détectable en Bluetooth pendant %1$ds.</string>
+    <string name="banner_discoverable_cancelled">Visibilité Bluetooth annulée.</string>
+    <string name="banner_bt_enable_error">Impossible d\'ouvrir la demande d\'activation Bluetooth.</string>
+    <string name="banner_discoverable_unavailable">Demande de visibilité Bluetooth indisponible sur cet appareil.</string>
+    <string name="banner_hw_refreshed">Capacités matérielles Bluetooth actualisées.</string>
+    <string name="banner_scan_failed">Impossible de lancer le scan Bluetooth (vérifiez la radio et les autorisations).</string>
+    <string name="banner_scan_started">Scan Bluetooth Classic + BLE lancé…</string>
+    <string name="banner_bonded_refreshed">Appareils associés actualisés.</string>
+    <string name="banner_bt_addr_unknown">Adresse Bluetooth inconnue pour ce nœud.</string>
+    <string name="banner_connecting_rfcomm">Connexion RFCOMM vers %1$s…</string>
+    <string name="banner_connected_rfcomm">Connecté en RFCOMM à %1$s (%2$s).</string>
+    <string name="banner_rfcomm_failed">Échec de liaison RFCOMM : %1$s</string>
+    <string name="banner_out_of_range">hors de portée</string>
+    <string name="banner_conn_closed">Connexion fermée avec %1$s.</string>
+    <string name="banner_fav_added">%1$s ajouté aux favoris.</string>
+    <string name="banner_fav_removed">%1$s retiré des favoris.</string>
+    <string name="banner_alias_updated">Nom local de l\'appareil mis à jour.</string>
+    <string name="banner_history_cleared">Historique des connexions effacé.</string>
+    <string name="banner_call_ble_only">Appel vocal impossible : %1$s est BLE uniquement (RFCOMM requis).</string>
+    <string name="banner_call_start_failed">Impossible de démarrer l\'appel (session active ou permission micro manquante).</string>
+    <string name="banner_peer_id_not_found">Identifiant du correspondant introuvable.</string>
+    <string name="banner_call_launch_failed">Impossible de lancer l\'appel vers %1$s.</string>
+    <string name="banner_peer_unreachable">Impossible de joindre %1$s.</string>
+    <string name="banner_call_accept_failed">Impossible d\'accepter l\'appel (vérifiez la permission microphone).</string>
+    <string name="banner_audio_output">Sortie audio : %1$s</string>
+    <string name="banner_peer_removed">Pair retiré de la liste locale.</string>
+    <string name="banner_node_name_updated">Nom du nœud mis à jour.</string>
+    <string name="banner_opus_quality">Qualité Opus : %1$d kbps.</string>
+    <string name="banner_msg_connect_first">Connectez d\'abord cet appareil en RFCOMM pour échanger sa clé E2EE.</string>
+    <string name="banner_msg_connecting">Connexion RFCOMM avec %1$s pour ouvrir la messagerie…</string>
+    <string name="banner_msg_conn_failed">Connexion RFCOMM impossible : %1$s</string>
+    <string name="banner_msg_send_failed">Impossible d\'envoyer le message.</string>
+    <string name="banner_msg_retry_started">Nouvelle tentative d\'envoi RFCOMM lancée.</string>
+    <string name="banner_msg_waiting_reconnect">En attente de reconnexion RFCOMM.</string>
+    <string name="banner_msg_deleted">Message supprimé localement.</string>
+    <string name="banner_conv_deleted">Conversation supprimée localement.</string>
+    <string name="banner_settings_reset">Paramètres réinitialisés par défaut.</string>
+    <string name="banner_logs_cleared">Journal technique effacé.</string>
+</resources>

@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.dialmesh.app.media.MediaMessageCodec
+import com.dialmesh.app.notifications.MessageNotificationManager
 import com.dialmesh.audio.AudioCaptureEngine
 import com.dialmesh.audio.AudioPlatformAdapter
 import com.dialmesh.audio.AudioPlaybackEngine
@@ -96,7 +98,43 @@ class DialMeshContainer(
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    val messageNotificationManager: MessageNotificationManager? =
+        appContextForService?.let { MessageNotificationManager(it) }
+
+    fun getString(@androidx.annotation.StringRes resId: Int, vararg args: Any): String? =
+        appContextForService?.getString(resId, *args)
+
     init {
+        if (messageNotificationManager != null) {
+            appScope.launch {
+                val notifiedIds = HashSet<String>()
+                var initialized = false
+                messagingEngine.snapshot.collect { snap ->
+                    val allInbound = snap.messagesByConversation.values.flatten()
+                        .filter { it.direction == com.dialmesh.messaging.MessageDirection.INBOUND }
+                    if (!initialized) {
+                        allInbound.forEach { notifiedIds.add(it.messageIdHex) }
+                        initialized = true
+                    } else {
+                        for (msg in allInbound) {
+                            if (notifiedIds.add(msg.messageIdHex)) {
+                                val parsed = MediaMessageCodec.parseChunk(msg.bodyText)
+                                // Notify only once per media message (on chunk 0)
+                                if (parsed != null && parsed.index > 0) continue
+                                val conv = snap.conversations.firstOrNull { it.conversationIdHex == msg.conversationIdHex }
+                                val sender = conv?.peerDisplayName ?: msg.conversationIdHex.take(8)
+                                messageNotificationManager.showIncomingMessage(
+                                    conversationIdHex = msg.conversationIdHex,
+                                    senderName = sender,
+                                    previewText = MediaMessageCodec.friendlyPreview(msg.bodyText),
+                                    timestampMs = msg.receivedAtEpochMs ?: msg.sentAtEpochMs,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         appScope.launch {
             runCatching { securityManager.syncLocalMetadataToStore() }
         }

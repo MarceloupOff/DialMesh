@@ -26,9 +26,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.dialmesh.app.R
 import com.dialmesh.app.model.CallScreenUiState
 import com.dialmesh.app.model.RenamePeerDialogState
 import com.dialmesh.app.model.SafetyVerificationDialogState
@@ -44,8 +46,8 @@ fun IncomingCallGlobalBanner(
     onReject: () -> Unit,
 ) {
     ModernSectionCard(
-        title = "Appel entrant chiffré • ${callUi.peerDisplayName}",
-        subtitle = "Empreinte ${callUi.safetyFingerprint ?: "E2EE"} • Acceptation manuelle requise",
+        title = stringResource(R.string.incoming_banner_title, callUi.peerDisplayName),
+        subtitle = stringResource(R.string.incoming_banner_subtitle, callUi.safetyFingerprint ?: "E2EE"),
         icon = Icons.Rounded.Call,
         containerColor = AmoledPalette.SecondarySurface,
         borderColor = AmoledPalette.TextPrimary,
@@ -56,13 +58,13 @@ fun IncomingCallGlobalBanner(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PrimaryActionButton(
-                text = "Accepter",
+                text = stringResource(R.string.call_btn_accept),
                 onClick = onAccept,
                 icon = Icons.Rounded.Call,
                 modifier = Modifier.weight(1f),
             )
             SecondaryActionButton(
-                text = "Refuser",
+                text = stringResource(R.string.call_btn_reject),
                 onClick = onReject,
                 icon = Icons.Rounded.CallEnd,
                 modifier = Modifier.weight(1f),
@@ -91,12 +93,12 @@ fun SafetyNumberVerificationDialog(
             )
         },
         title = {
-            Text("Vérification E2EE • ${dialog.peerDisplayName}")
+            Text(stringResource(R.string.safety_dialog_title, dialog.peerDisplayName))
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Comparez ce code de sécurité à 60 chiffres avec votre correspondant pour garantir l'absence d'interception :",
+                    text = stringResource(R.string.safety_dialog_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextLight,
                 )
@@ -117,7 +119,7 @@ fun SafetyNumberVerificationDialog(
                     )
                 }
                 Text(
-                    text = "Empreinte courte : ${dialog.shortFingerprint}",
+                    text = stringResource(R.string.safety_dialog_short_fp, dialog.shortFingerprint),
                     style = MaterialTheme.typography.labelSmall,
                     color = AmoledPalette.TextPrimary,
                 )
@@ -125,13 +127,13 @@ fun SafetyNumberVerificationDialog(
         },
         confirmButton = {
             PrimaryActionButton(
-                text = if (dialog.isCurrentlyVerified) "Retirer validation" else "Marquer vérifié",
+                text = stringResource(if (dialog.isCurrentlyVerified) R.string.safety_btn_unverify else R.string.safety_btn_verify),
                 onClick = { onSetVerified(!dialog.isCurrentlyVerified) },
             )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Fermer", color = AmoledPalette.TextSecondary)
+                Text(stringResource(R.string.action_close), color = AmoledPalette.TextSecondary)
             }
         },
     )
@@ -158,18 +160,18 @@ fun RenamePeerAliasDialog(
                 tint = AmoledPalette.TextPrimary,
             )
         },
-        title = { Text("Renommer localement") },
+        title = { Text(stringResource(R.string.rename_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Nom d'origine : ${dialog.originalName}. Laissez vide pour rétablir le nom Bluetooth d'origine.",
+                    text = stringResource(R.string.rename_dialog_desc, dialog.originalName),
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it.take(32) },
-                    label = { Text("Alias local") },
+                    label = { Text(stringResource(R.string.rename_dialog_label)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = AmoledPalette.TextPrimary,
@@ -186,13 +188,13 @@ fun RenamePeerAliasDialog(
         },
         confirmButton = {
             PrimaryActionButton(
-                text = "Enregistrer",
+                text = stringResource(R.string.action_save),
                 onClick = { onSaveAlias(draft) },
             )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Annuler", color = AmoledPalette.TextSecondary)
+                Text(stringResource(R.string.action_cancel), color = AmoledPalette.TextSecondary)
             }
         },
     )

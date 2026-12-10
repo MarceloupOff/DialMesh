@@ -1,6 +1,13 @@
 package com.dialmesh.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,11 +34,16 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Star
@@ -52,20 +64,40 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
+import com.dialmesh.app.media.ImageAttachmentHelper
+import com.dialmesh.app.media.MediaKind
+import com.dialmesh.app.media.MediaMessageCodec
+import com.dialmesh.app.media.ResolvedMediaAttachment
+import com.dialmesh.app.media.VoiceNotePlayer
+import com.dialmesh.app.media.VoiceNoteRecorder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dialmesh.app.R
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.model.PeerConnectivityBadge
 import com.dialmesh.app.model.PeerListItemUi
+import com.dialmesh.app.ui.localizedLabel
 import com.dialmesh.app.ui.components.SettingsOverflowMenuButton
 import com.dialmesh.app.ui.theme.AmoledPalette
 import com.dialmesh.messaging.ChatMessage
@@ -84,6 +116,7 @@ fun MessagesScreen(
     onOpenConversationWithPeer: (PeerListItemUi) -> Unit,
     onCloseActiveConversation: () -> Unit,
     onSendTextMessage: (String, String) -> Unit,
+    onSendMediaChunks: (String, List<String>) -> Unit = { _, _ -> },
     onRetryMessage: (String) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onDeleteConversation: (String) -> Unit,
@@ -113,6 +146,7 @@ fun MessagesScreen(
             onBack = onCloseActiveConversation,
             onOpenInfo = onOpenConversationInfo,
             onSend = { text -> onSendTextMessage(activeConvId, text) },
+            onSendMediaChunks = { chunks -> onSendMediaChunks(activeConvId, chunks) },
             onRetry = onRetryMessage,
             onDeleteMessage = onDeleteMessage,
         )
@@ -175,12 +209,12 @@ private fun ConversationListView(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Messages",
+                    text = stringResource(R.string.nav_messages),
                     style = MaterialTheme.typography.headlineMedium,
                     color = AmoledPalette.TextPrimary,
                 )
                 Text(
-                    text = "Discussions privées hors ligne",
+                    text = stringResource(R.string.messages_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )
@@ -200,7 +234,7 @@ private fun ConversationListView(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Nouveau", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.messages_btn_new), style = MaterialTheme.typography.labelLarge)
                 }
                 SettingsOverflowMenuButton(onOpenSettings = onOpenSettings)
             }
@@ -214,19 +248,19 @@ private fun ConversationListView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterChipMono(
-                label = "Toutes (${snap.conversations.size})",
+                label = stringResource(R.string.messages_filter_all, snap.conversations.size),
                 selected = !favoritesOnly,
                 onClick = { favoritesOnly = false },
             )
             FilterChipMono(
-                label = "Favoris (${snap.conversations.count { it.isFavorite }})",
+                label = stringResource(R.string.messages_filter_favorites, snap.conversations.count { it.isFavorite }),
                 selected = favoritesOnly,
                 onClick = { favoritesOnly = true },
             )
             Spacer(Modifier.weight(1f))
             if (snap.pendingOutboundCount > 0) {
                 Text(
-                    text = "${snap.pendingOutboundCount} en file",
+                    text = stringResource(R.string.messages_pending_queue, snap.pendingOutboundCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = AmoledPalette.TextLight,
                 )
@@ -254,13 +288,13 @@ private fun ConversationListView(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = if (favoritesOnly) "Aucune conversation favorite" else "Aucune conversation",
+                        text = stringResource(if (favoritesOnly) R.string.messages_empty_favorites else R.string.messages_empty_all),
                         style = MaterialTheme.typography.titleMedium,
                         color = AmoledPalette.TextPrimary,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Sélectionnez un contact à proximité pour démarrer une discussion hors ligne.",
+                        text = stringResource(R.string.messages_empty_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
@@ -270,7 +304,7 @@ private fun ConversationListView(
                         border = BorderStroke(1.dp, AmoledPalette.StrongBorder),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = AmoledPalette.TextPrimary),
                     ) {
-                        Text("Choisir un contact")
+                        Text(stringResource(R.string.messages_btn_pick_contact))
                     }
                 }
             }
@@ -371,9 +405,15 @@ private fun ConversationRowCard(
                 }
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val prefix = if (conversation.lastMessageDirection == MessageDirection.OUTBOUND) "Vous : " else ""
+                    val prefix = if (conversation.lastMessageDirection == MessageDirection.OUTBOUND) {
+                        stringResource(R.string.messages_prefix_you)
+                    } else {
+                        ""
+                    }
+                    val previewText = MediaMessageCodec.friendlyPreview(conversation.lastMessagePreview)
+                    val openConvFallback = stringResource(R.string.messages_open_conversation, conversation.shortPeerId)
                     Text(
-                        text = (prefix + conversation.lastMessagePreview).ifBlank { "Conversation ouverte (${conversation.shortPeerId})" },
+                        text = (prefix + previewText).ifBlank { openConvFallback },
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                         maxLines = 1,
@@ -401,7 +441,7 @@ private fun ConversationRowCard(
             IconButton(onClick = onToggleFavorite, modifier = Modifier.size(34.dp)) {
                 Icon(
                     imageVector = if (conversation.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                    contentDescription = "Favori",
+                    contentDescription = stringResource(R.string.messages_favorite),
                     tint = if (conversation.isFavorite) AmoledPalette.TextPrimary else AmoledPalette.TextSecondary,
                     modifier = Modifier.size(18.dp),
                 )
@@ -418,15 +458,76 @@ private fun ConversationDetailView(
     onBack: () -> Unit,
     onOpenInfo: () -> Unit,
     onSend: (String) -> Unit,
+    onSendMediaChunks: (List<String>) -> Unit,
     onRetry: (String) -> Unit,
     onDeleteMessage: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var draft by remember { mutableStateOf("") }
+    var isRecording by remember { mutableStateOf(false) }
+    var recordingSeconds by remember { mutableIntStateOf(0) }
+    val recorder = remember { VoiceNoteRecorder(context) }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+    val resolvedMessages = remember(messages) {
+        MediaMessageCodec.collapseAndResolve(context, messages)
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val compressed = withContext(Dispatchers.IO) {
+                    ImageAttachmentHelper.compressImageUri(context, uri)
+                }
+                if (compressed != null) {
+                    val (bytes, meta) = compressed
+                    val chunks = MediaMessageCodec.encodeToChunks(MediaKind.IMAGE, bytes, meta)
+                    onSendMediaChunks(chunks)
+                }
+            }
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted && recorder.start()) {
+            isRecording = true
+            recordingSeconds = 0
+        }
+    }
+
+    LaunchedEffect(isRecording) {
+        if (isRecording) {
+            while (isRecording && recordingSeconds < 20) {
+                delay(1_000L)
+                recordingSeconds += 1
+            }
+            if (isRecording && recordingSeconds >= 20) {
+                val result = recorder.stopAndRead()
+                isRecording = false
+                if (result != null) {
+                    val (bytes, secs) = result
+                    val chunks = MediaMessageCodec.encodeToChunks(MediaKind.AUDIO, bytes, secs.toString())
+                    onSendMediaChunks(chunks)
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            recorder.cancel()
+            VoiceNotePlayer.stop()
+        }
+    }
+
+    LaunchedEffect(resolvedMessages.size) {
+        if (resolvedMessages.isNotEmpty()) {
+            listState.animateScrollToItem(resolvedMessages.lastIndex)
         }
     }
 
@@ -449,7 +550,7 @@ private fun ConversationDetailView(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Retour",
+                        contentDescription = stringResource(R.string.nav_back),
                         tint = AmoledPalette.TextPrimary,
                     )
                 }
@@ -462,7 +563,7 @@ private fun ConversationDetailView(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (isPeerOnline) "RFCOMM connecté • E2EE" else "Hors ligne • Envoi différé en file d'attente",
+                        text = stringResource(if (isPeerOnline) R.string.messages_status_online else R.string.messages_status_offline),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isPeerOnline) AmoledPalette.TextLight else AmoledPalette.TextSecondary,
                     )
@@ -470,7 +571,7 @@ private fun ConversationDetailView(
                 IconButton(onClick = onOpenInfo) {
                     Icon(
                         imageVector = Icons.Rounded.Info,
-                        contentDescription = "Informations conversation",
+                        contentDescription = stringResource(R.string.messages_info_cd),
                         tint = AmoledPalette.TextLight,
                     )
                 }
@@ -496,16 +597,17 @@ private fun ConversationDetailView(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Messages chiffrés de bout en bout (X25519 + ChaCha20-Poly1305 + Ed25519).",
+                            text = stringResource(R.string.messages_e2ee_notice),
                             style = MaterialTheme.typography.bodySmall,
                             color = AmoledPalette.TextSecondary,
                         )
                     }
                 }
             } else {
-                items(messages, key = { it.messageIdHex }) { msg ->
+                items(resolvedMessages, key = { it.first.messageIdHex }) { (msg, media) ->
                     MessageBubbleRow(
                         message = msg,
+                        media = media,
                         onRetry = { onRetry(msg.messageIdHex) },
                         onDelete = { onDeleteMessage(msg.messageIdHex) },
                     )
@@ -524,44 +626,132 @@ private fun ConversationDetailView(
         ) {
             val utf8Len = draft.toByteArray(Charsets.UTF_8).size
             val canSend = draft.trim().isNotEmpty() && utf8Len <= MessagingConstants.MAX_TEXT_UTF8_BYTES
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { if (it.toByteArray(Charsets.UTF_8).size <= MessagingConstants.MAX_TEXT_UTF8_BYTES) draft = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message chiffré…", color = AmoledPalette.TextSecondary) },
-                singleLine = false,
-                maxLines = 4,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = AmoledPalette.TextPrimary,
-                    unfocusedBorderColor = AmoledPalette.SubtleBorder,
-                    focusedTextColor = AmoledPalette.TextPrimary,
-                    unfocusedTextColor = AmoledPalette.TextPrimary,
-                    cursorColor = AmoledPalette.TextPrimary,
-                    focusedContainerColor = AmoledPalette.CardBlack,
-                    unfocusedContainerColor = AmoledPalette.CardBlack,
-                ),
-                shape = RoundedCornerShape(14.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            IconButton(
-                onClick = {
-                    if (canSend) {
-                        onSend(draft)
-                        draft = ""
-                    }
-                },
-                enabled = canSend,
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(if (canSend) AmoledPalette.TextPrimary else AmoledPalette.DisabledSurface),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                    contentDescription = "Envoyer",
-                    tint = if (canSend) AmoledPalette.PureBlack else AmoledPalette.DisabledContent,
-                    modifier = Modifier.size(20.dp),
+            if (isRecording) {
+                IconButton(
+                    onClick = {
+                        recorder.cancel()
+                        isRecording = false
+                    },
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_cancel),
+                        tint = AmoledPalette.TextSecondary,
+                    )
+                }
+                Text(
+                    text = "🎤 0:%02d / 0:20".format(recordingSeconds),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = AmoledPalette.Accent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
                 )
+                IconButton(
+                    onClick = {
+                        val result = recorder.stopAndRead()
+                        isRecording = false
+                        if (result != null) {
+                            val (bytes, secs) = result
+                            val chunks = MediaMessageCodec.encodeToChunks(MediaKind.AUDIO, bytes, secs.toString())
+                            onSendMediaChunks(chunks)
+                        }
+                    },
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(AmoledPalette.Accent),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = stringResource(R.string.action_send),
+                        tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else {
+                IconButton(
+                    onClick = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Image,
+                        contentDescription = "Photo",
+                        tint = AmoledPalette.TextLight,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { if (it.toByteArray(Charsets.UTF_8).size <= MessagingConstants.MAX_TEXT_UTF8_BYTES) draft = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text(stringResource(R.string.messages_input_placeholder), color = AmoledPalette.TextSecondary) },
+                    singleLine = false,
+                    maxLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = AmoledPalette.TextPrimary,
+                        unfocusedBorderColor = AmoledPalette.SubtleBorder,
+                        focusedTextColor = AmoledPalette.TextPrimary,
+                        unfocusedTextColor = AmoledPalette.TextPrimary,
+                        cursorColor = AmoledPalette.TextPrimary,
+                        focusedContainerColor = AmoledPalette.CardBlack,
+                        unfocusedContainerColor = AmoledPalette.CardBlack,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                if (canSend) {
+                    IconButton(
+                        onClick = {
+                            onSend(draft)
+                            draft = ""
+                        },
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(AmoledPalette.TextPrimary),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = stringResource(R.string.action_send),
+                            tint = AmoledPalette.PureBlack,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = {
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                if (recorder.start()) {
+                                    isRecording = true
+                                    recordingSeconds = 0
+                                }
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(AmoledPalette.SecondarySurface),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = stringResource(R.string.call_btn_mic),
+                            tint = AmoledPalette.TextPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
     }
@@ -570,10 +760,14 @@ private fun ConversationDetailView(
 @Composable
 private fun MessageBubbleRow(
     message: ChatMessage,
+    media: ResolvedMediaAttachment?,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val isOutbound = message.direction == MessageDirection.OUTBOUND
+    var playbackTick by remember { mutableIntStateOf(0) }
+    var showFullImage by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isOutbound) Arrangement.End else Arrangement.Start,
@@ -590,11 +784,104 @@ private fun MessageBubbleRow(
             ),
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(
-                    text = message.bodyText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AmoledPalette.TextPrimary,
-                )
+                when {
+                    media != null && media.kind == MediaKind.AUDIO -> {
+                        val file = media.file
+                        val playing = playbackTick >= 0 && file != null && VoiceNotePlayer.isPlaying(file.absolutePath)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    if (file != null) {
+                                        VoiceNotePlayer.toggle(file) { playbackTick += 1 }
+                                    }
+                                },
+                                enabled = file != null,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(AmoledPalette.Accent),
+                            ) {
+                                Icon(
+                                    imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    tint = androidx.compose.ui.graphics.Color.White,
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "🎤 0:%02d".format(media.durationSeconds),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = AmoledPalette.TextPrimary,
+                                )
+                                if (!media.isComplete) {
+                                    Text(
+                                        text = "${media.receivedChunks}/${media.totalChunks}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AmoledPalette.TextSecondary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    media != null && media.kind == MediaKind.IMAGE -> {
+                        val file = media.file
+                        val bitmap = remember(file?.absolutePath, media.receivedChunks) {
+                            if (file != null && file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+                        }
+                        if (bitmap != null) {
+                            Image(
+                                bitmap = bitmap.asImageBitmap(),
+                                contentDescription = "Photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .widthIn(min = 160.dp, max = 240.dp)
+                                    .height(180.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showFullImage = true },
+                            )
+                            if (showFullImage) {
+                                AlertDialog(
+                                    onDismissRequest = { showFullImage = false },
+                                    containerColor = AmoledPalette.CardBlack,
+                                    confirmButton = {
+                                        TextButton(onClick = { showFullImage = false }) {
+                                            Text(stringResource(R.string.action_close), color = AmoledPalette.TextPrimary)
+                                        }
+                                    },
+                                    text = {
+                                        Image(
+                                            bitmap = bitmap.asImageBitmap(),
+                                            contentDescription = "Photo",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(360.dp)
+                                                .clip(RoundedCornerShape(12.dp)),
+                                        )
+                                    },
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = "📷 ${media.receivedChunks}/${media.totalChunks}…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = AmoledPalette.TextSecondary,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        Text(
+                            text = message.bodyText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = AmoledPalette.TextPrimary,
+                        )
+                    }
+                }
                 Spacer(Modifier.height(4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -607,7 +894,7 @@ private fun MessageBubbleRow(
                     )
                     if (message.isRelayed) {
                         Text(
-                            text = "• Relais",
+                            text = stringResource(R.string.messages_relayed_tag),
                             style = MaterialTheme.typography.labelSmall,
                             color = AmoledPalette.TextLight,
                         )
@@ -619,7 +906,7 @@ private fun MessageBubbleRow(
                     if (isOutbound && (message.status == MessageDeliveryStatus.FAILED || message.status == MessageDeliveryStatus.PENDING)) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Réessayer",
+                            contentDescription = stringResource(R.string.action_retry),
                             tint = AmoledPalette.TextLight,
                             modifier = Modifier
                                 .size(16.dp)
@@ -628,7 +915,7 @@ private fun MessageBubbleRow(
                     }
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = "Supprimer",
+                        contentDescription = stringResource(R.string.action_delete),
                         tint = AmoledPalette.TextSecondary,
                         modifier = Modifier
                             .size(15.dp)
@@ -661,9 +948,10 @@ private fun StatusIconAndLabel(status: MessageDeliveryStatus) {
         MessageDeliveryStatus.DELIVERED -> AmoledPalette.TextLight
         else -> AmoledPalette.TextSecondary
     }
+    val statusLabel = status.localizedLabel()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Icon(icon, contentDescription = status.frenchLabel, tint = tint, modifier = Modifier.size(13.dp))
-        Text(text = status.frenchLabel, style = MaterialTheme.typography.labelSmall, color = tint)
+        Icon(icon, contentDescription = statusLabel, tint = tint, modifier = Modifier.size(13.dp))
+        Text(text = statusLabel, style = MaterialTheme.typography.labelSmall, color = tint)
     }
 }
 
@@ -680,17 +968,17 @@ private fun NewConversationPeerPickerDialog(
         containerColor = AmoledPalette.CardBlack,
         titleContentColor = AmoledPalette.TextPrimary,
         textContentColor = AmoledPalette.TextLight,
-        title = { Text("Nouvelle conversation") },
+        title = { Text(stringResource(R.string.messages_new_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Sélectionnez un appareil Bluetooth Classic RFCOMM (BLE GATT ne transporte jamais les messages).",
+                    text = stringResource(R.string.messages_new_dialog_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = AmoledPalette.TextSecondary,
                 )
                 if (peers.isEmpty()) {
                     Text(
-                        text = "Aucun appareil détecté. Lancez un scan Bluetooth.",
+                        text = stringResource(R.string.messages_new_dialog_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = AmoledPalette.TextLight,
                     )
@@ -717,7 +1005,7 @@ private fun NewConversationPeerPickerDialog(
                                         color = if (usable) AmoledPalette.TextPrimary else AmoledPalette.DisabledContent,
                                     )
                                     Text(
-                                        text = if (usable) peer.connectivity.frenchLabel else "BLE uniquement — RFCOMM requis",
+                                        text = if (usable) peer.connectivity.localizedLabel() else stringResource(R.string.messages_ble_only_rfcomm_required),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = AmoledPalette.TextSecondary,
                                     )
@@ -730,12 +1018,12 @@ private fun NewConversationPeerPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = onStartDiscovery) {
-                Text(if (isDiscovering) "Scan actif…" else "Scanner", color = AmoledPalette.TextPrimary)
+                Text(stringResource(if (isDiscovering) R.string.messages_scanning_active else R.string.messages_btn_scan), color = AmoledPalette.TextPrimary)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Fermer", color = AmoledPalette.TextSecondary)
+                Text(stringResource(R.string.action_close), color = AmoledPalette.TextSecondary)
             }
         },
     )
@@ -755,17 +1043,18 @@ private fun ConversationInfoDialog(
         containerColor = AmoledPalette.CardBlack,
         titleContentColor = AmoledPalette.TextPrimary,
         textContentColor = AmoledPalette.TextLight,
-        title = { Text("Infos conversation") },
+        title = { Text(stringResource(R.string.messages_info_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Correspondant : ${conversation.peerDisplayName}", color = AmoledPalette.TextPrimary)
-                Text("NodeId : ${conversation.shortPeerId}", style = MaterialTheme.typography.bodySmall, color = AmoledPalette.TextSecondary)
+                Text(stringResource(R.string.messages_info_peer, conversation.peerDisplayName), color = AmoledPalette.TextPrimary)
+                Text(stringResource(R.string.messages_info_node_id, conversation.shortPeerId), style = MaterialTheme.typography.bodySmall, color = AmoledPalette.TextSecondary)
                 conversation.peerBluetoothAddress?.let {
-                    Text("Adresse BT : $it", style = MaterialTheme.typography.bodySmall, color = AmoledPalette.TextSecondary)
+                    Text(stringResource(R.string.messages_info_bt_address, it), style = MaterialTheme.typography.bodySmall, color = AmoledPalette.TextSecondary)
                 }
                 safetyFingerprint?.let {
+                    val verLabel = stringResource(if (isVerified) R.string.messages_verified else R.string.messages_unverified)
                     Text(
-                        "Empreinte E2EE : $it (${if (isVerified) "Vérifiée" else "Non vérifiée"})",
+                        stringResource(R.string.messages_info_fingerprint, it, verLabel),
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextLight,
                     )
@@ -775,7 +1064,7 @@ private fun ConversationInfoDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Favori", color = AmoledPalette.TextPrimary)
+                    Text(stringResource(R.string.messages_favorite), color = AmoledPalette.TextPrimary)
                     Switch(
                         checked = conversation.isFavorite,
                         onCheckedChange = onToggleFavorite,
@@ -791,12 +1080,12 @@ private fun ConversationInfoDialog(
         },
         confirmButton = {
             TextButton(onClick = onDeleteConversation) {
-                Text("Supprimer", color = AmoledPalette.TextPrimary)
+                Text(stringResource(R.string.action_delete), color = AmoledPalette.TextPrimary)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Fermer", color = AmoledPalette.TextSecondary)
+                Text(stringResource(R.string.action_close), color = AmoledPalette.TextSecondary)
             }
         },
     )

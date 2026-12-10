@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -169,6 +170,7 @@ fun DialMeshAppShell(
     onOpenConversationWithPeer: (PeerListItemUi) -> Unit = {},
     onCloseActiveConversation: () -> Unit = {},
     onSendTextMessage: (String, String) -> Unit = { _, _ -> },
+    onSendMediaChunks: (String, List<String>) -> Unit = { _, _ -> },
     onRetryTextMessage: (String) -> Unit = {},
     onDeleteTextMessage: (String) -> Unit = {},
     onDeleteConversation: (String) -> Unit = {},
@@ -196,9 +198,9 @@ fun DialMeshAppShell(
     }
 
     val navTabs = listOf(
-        Triple(DialMeshScreen.MESSAGES, Icons.Rounded.ChatBubbleOutline, "Messages"),
-        Triple(DialMeshScreen.CONTACTS, Icons.Rounded.Contacts, "Contacts"),
-        Triple(DialMeshScreen.CALL, Icons.Rounded.Call, "Appels"),
+        Triple(DialMeshScreen.MESSAGES, Icons.Rounded.ChatBubbleOutline, stringResource(R.string.nav_messages)),
+        Triple(DialMeshScreen.CONTACTS, Icons.Rounded.Contacts, stringResource(R.string.nav_contacts)),
+        Triple(DialMeshScreen.CALL, Icons.Rounded.Call, stringResource(R.string.nav_calls)),
     )
 
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -538,12 +540,12 @@ fun DialMeshAppShell(
                                         IconButton(onClick = rememberHapticClick { onNavigateBack() }) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                                contentDescription = "Retour",
+                                                contentDescription = stringResource(R.string.nav_back),
                                                 tint = AmoledPalette.TextPrimary,
                                             )
                                         }
                                         Text(
-                                            text = "Paramètres",
+                                            text = stringResource(R.string.nav_settings),
                                             style = MaterialTheme.typography.titleLarge,
                                             color = AmoledPalette.TextPrimary,
                                         )
@@ -589,6 +591,7 @@ fun DialMeshAppShell(
                                                 onOpenConversationWithPeer = onOpenConversationWithPeer,
                                                 onCloseActiveConversation = onCloseActiveConversation,
                                                 onSendTextMessage = onSendTextMessage,
+                                                onSendMediaChunks = onSendMediaChunks,
                                                 onRetryMessage = onRetryTextMessage,
                                                 onDeleteMessage = onDeleteTextMessage,
                                                 onDeleteConversation = onDeleteConversation,

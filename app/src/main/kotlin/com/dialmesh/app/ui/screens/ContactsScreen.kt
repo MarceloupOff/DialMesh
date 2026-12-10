@@ -52,13 +52,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.dialmesh.app.R
 import com.dialmesh.app.model.AppUiState
 import com.dialmesh.app.model.PeerConnectivityBadge
 import com.dialmesh.app.model.PeerFilterTab
 import com.dialmesh.app.model.PeerListItemUi
+import com.dialmesh.app.ui.localizedLabel
 import com.dialmesh.app.ui.components.BluetoothScanRadarIndicator
 import com.dialmesh.app.ui.components.ConnectingArcIndicator
 import com.dialmesh.app.ui.components.ExpandableSectionCard
@@ -118,12 +121,12 @@ fun ContactsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Contacts",
+                        text = stringResource(R.string.nav_contacts),
                         style = MaterialTheme.typography.headlineMedium,
                         color = AmoledPalette.TextPrimary,
                     )
                     Text(
-                        text = "Contacts à proximité, favoris et historique",
+                        text = stringResource(R.string.contacts_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
@@ -149,15 +152,15 @@ fun ContactsScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = if (scanning) "Recherche en cours" else "Recherche en veille",
+                            text = stringResource(if (scanning) R.string.contacts_scan_active else R.string.contacts_scan_idle),
                             style = MaterialTheme.typography.titleMedium,
                             color = AmoledPalette.TextPrimary,
                         )
                         Text(
                             text = if (scanning) {
-                                "Détection des contacts à proximité…"
+                                stringResource(R.string.contacts_scan_detecting)
                             } else {
-                                "${state.peers.size} connu(s) • ${state.connectedDirectCount} connecté(s)"
+                                stringResource(R.string.contacts_scan_summary, state.peers.size, state.connectedDirectCount)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = AmoledPalette.TextSecondary,
@@ -170,19 +173,19 @@ fun ContactsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     PrimaryActionButton(
-                        text = if (scanning) "Arrêter" else "Scanner",
+                        text = stringResource(if (scanning) R.string.home_btn_stop else R.string.messages_btn_scan),
                         onClick = if (scanning) onStopDiscovery else onStartDiscovery,
                         icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
                         modifier = Modifier.weight(1f),
                     )
                     SecondaryActionButton(
-                        text = "Associés",
+                        text = stringResource(R.string.contacts_btn_bonded),
                         onClick = onRefreshBonded,
                         icon = Icons.Rounded.Refresh,
                         modifier = Modifier.weight(1f),
                     )
                     SecondaryActionButton(
-                        text = "Visible",
+                        text = stringResource(R.string.contacts_btn_visible),
                         onClick = onRequestDiscoverable,
                         icon = Icons.Rounded.Bluetooth,
                     )
@@ -218,7 +221,7 @@ fun ContactsScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = tab.frenchLabel,
+                                text = tab.localizedLabel(),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 ),
@@ -235,17 +238,19 @@ fun ContactsScreen(
         if (visiblePeers.isEmpty()) {
             item(key = "contacts_empty") {
                 ModernSectionCard(
-                    title = when (state.activePeerFilter) {
-                        PeerFilterTab.FAVORITES -> "Aucun favori enregistré"
-                        PeerFilterTab.CONNECTED -> "Aucune connexion active"
-                        PeerFilterTab.DISCOVERED -> "Aucun contact détecté lors du scan"
-                        PeerFilterTab.ALL -> "Aucun contact disponible"
-                    },
-                    subtitle = "Appuyez sur Rechercher pour trouver des contacts autour de vous",
+                    title = stringResource(
+                        when (state.activePeerFilter) {
+                            PeerFilterTab.FAVORITES -> R.string.contacts_empty_favorites
+                            PeerFilterTab.CONNECTED -> R.string.contacts_empty_connected
+                            PeerFilterTab.DISCOVERED -> R.string.contacts_empty_discovered
+                            PeerFilterTab.ALL -> R.string.contacts_empty_all
+                        },
+                    ),
+                    subtitle = stringResource(R.string.contacts_empty_subtitle),
                     icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
                 ) {
                     Text(
-                        text = "Les contacts détectés ou associés à proximité apparaîtront ici.",
+                        text = stringResource(R.string.contacts_empty_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
@@ -271,14 +276,14 @@ fun ContactsScreen(
         item(key = "contacts_history") {
             ExpandableSectionCard(
                 modifier = Modifier.staggeredEntrance(3),
-                title = "Historique (${state.connectionHistory.size})",
-                subtitle = "Connexions récentes sur cet appareil",
+                title = stringResource(R.string.contacts_history_title, state.connectionHistory.size),
+                subtitle = stringResource(R.string.contacts_history_subtitle),
                 icon = Icons.Rounded.History,
                 initiallyExpanded = false,
             ) {
                 if (state.connectionHistory.isEmpty()) {
                     Text(
-                        text = "Aucune connexion enregistrée pour le moment.",
+                        text = stringResource(R.string.contacts_history_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = AmoledPalette.TextSecondary,
                     )
@@ -292,7 +297,7 @@ fun ContactsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "${item.peerName} • ${item.eventType.frenchLabel}",
+                                text = "${item.peerName} • ${item.eventType.localizedLabel()}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = AmoledPalette.TextPrimary,
                                 fontWeight = FontWeight.Medium,
@@ -306,7 +311,7 @@ fun ContactsScreen(
                         }
                     }
                     SecondaryActionButton(
-                        text = "Effacer l'historique",
+                        text = stringResource(R.string.contacts_btn_clear_history),
                         onClick = onClearHistory,
                         icon = Icons.Rounded.DeleteOutline,
                         modifier = Modifier.fillMaxWidth(),
@@ -377,7 +382,7 @@ private fun ContactCard(
                     IconButton(onClick = rememberHapticClick(onMessage)) {
                         Icon(
                             imageVector = Icons.Rounded.ChatBubbleOutline,
-                            contentDescription = "Envoyer un message",
+                            contentDescription = stringResource(R.string.contacts_cd_send_message),
                             tint = AmoledPalette.TextSecondary,
                             modifier = Modifier.size(18.dp),
                         )
@@ -398,7 +403,7 @@ private fun ContactCard(
                 IconButton(onClick = rememberHapticClick(onToggleFavorite)) {
                     Icon(
                         imageVector = if (peer.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = if (peer.isFavorite) "Retirer des favoris" else "Ajouter aux favoris",
+                        contentDescription = stringResource(if (peer.isFavorite) R.string.contacts_cd_remove_favorite else R.string.contacts_cd_add_favorite),
                         tint = if (peer.isFavorite) AmoledPalette.TextPrimary else AmoledPalette.TextSecondary,
                         modifier = Modifier
                             .size(20.dp)
@@ -408,7 +413,7 @@ private fun ContactCard(
                 IconButton(onClick = rememberHapticClick(onRename)) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Renommer",
+                        contentDescription = stringResource(R.string.contacts_cd_rename),
                         tint = AmoledPalette.TextSecondary,
                         modifier = Modifier.size(18.dp),
                     )
@@ -422,10 +427,10 @@ private fun ContactCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ConnectingArcIndicator(isConnecting = isConnecting, size = 16.dp)
-            MonochromeStatusBadge(label = peer.connectivity.frenchLabel, tone = badgeTone)
+            MonochromeStatusBadge(label = peer.connectivity.localizedLabel(), tone = badgeTone)
             peer.lastConnectedEpochMs?.let { ts ->
                 Text(
-                    text = "Vu à ${formatShortTime(ts)}",
+                    text = stringResource(R.string.contacts_seen_at, formatShortTime(ts)),
                     style = MaterialTheme.typography.labelSmall,
                     color = AmoledPalette.TextSecondary,
                 )
@@ -447,13 +452,13 @@ private fun ContactCard(
                 when (connectivity) {
                     PeerConnectivityBadge.DIRECT_CONNECTED -> {
                         PrimaryActionButton(
-                            text = "Appeler",
+                            text = stringResource(R.string.home_btn_call),
                             onClick = onCall,
                             icon = Icons.Rounded.Call,
                             modifier = Modifier.weight(1f),
                         )
                         SecondaryActionButton(
-                            text = "Déconnecter",
+                            text = stringResource(R.string.contacts_btn_disconnect),
                             onClick = onDisconnect,
                             icon = Icons.Rounded.LinkOff,
                         )
@@ -461,13 +466,13 @@ private fun ContactCard(
 
                     PeerConnectivityBadge.GATT_SIGNALING_ONLY -> {
                         SecondaryActionButton(
-                            text = "Appels indisponibles",
+                            text = stringResource(R.string.contacts_btn_calls_unavailable),
                             onClick = onCall,
                             enabled = false,
                             modifier = Modifier.weight(1f),
                         )
                         SecondaryActionButton(
-                            text = "Fermer",
+                            text = stringResource(R.string.action_close),
                             onClick = onDisconnect,
                             icon = Icons.Rounded.LinkOff,
                         )
@@ -475,7 +480,7 @@ private fun ContactCard(
 
                     PeerConnectivityBadge.CONNECTING -> {
                         SecondaryActionButton(
-                            text = "Connexion en cours…",
+                            text = stringResource(R.string.contacts_btn_connecting),
                             onClick = {},
                             enabled = false,
                             modifier = Modifier.weight(1f),
@@ -484,7 +489,7 @@ private fun ContactCard(
 
                     PeerConnectivityBadge.UNAVAILABLE -> {
                         SecondaryActionButton(
-                            text = "Indisponible (Bluetooth off)",
+                            text = stringResource(R.string.contacts_btn_unavailable_bt_off),
                             onClick = {},
                             enabled = false,
                             modifier = Modifier.weight(1f),
@@ -493,18 +498,20 @@ private fun ContactCard(
 
                     else -> {
                         PrimaryActionButton(
-                            text = if (peer.connectivity == PeerConnectivityBadge.DISCONNECTED) {
-                                "Reconnecter"
-                            } else {
-                                "Connecter"
-                            },
+                            text = stringResource(
+                                if (peer.connectivity == PeerConnectivityBadge.DISCONNECTED) {
+                                    R.string.contacts_btn_reconnect
+                                } else {
+                                    R.string.contacts_btn_connect
+                                },
+                            ),
                             onClick = onConnect,
                             icon = Icons.Rounded.Link,
                             modifier = Modifier.weight(1f),
                         )
                         if (peer.canInitiateCall) {
                             SecondaryActionButton(
-                                text = "Appeler",
+                                text = stringResource(R.string.home_btn_call),
                                 onClick = onCall,
                                 icon = Icons.Rounded.Call,
                             )
@@ -513,7 +520,7 @@ private fun ContactCard(
                 }
                 if (peer.safetyFingerprint != null) {
                     SecondaryActionButton(
-                        text = "Sécurité",
+                        text = stringResource(R.string.contacts_btn_security),
                         onClick = onInspectSafety,
                         icon = Icons.Rounded.VerifiedUser,
                     )

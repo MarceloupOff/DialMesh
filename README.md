@@ -8,10 +8,12 @@ DialMesh is a native Android communication app built with **Kotlin**, **Jetpack 
 
 ---
 
-## Key Features (v3.1.2)
+## Key Features (v3.1.3)
 
 - **Real-Time Encrypted Voice Calls**: Full-duplex voice over **Bluetooth Classic (BR/EDR RFCOMM)** powered by native **Opus 1.5.2** (16 KB ELF page-aligned for Android 15–17), with adaptive bitrate control (AIMD), FEC/PLC, and an `AdaptiveJitterBuffer`.
-- **Offline E2EE Messaging**: Peer-to-peer encrypted text messages over RFCOMM with persistent offline queueing, automatic delivery upon reconnection, and verified `DELIVERED` / `READ` receipts.
+- **Offline E2EE Messaging, Voice Notes & Compressed Photos**: Peer-to-peer encrypted text messages, compact AAC voice notes (up to 20s), and compressed WebP images over RFCOMM with persistent offline queueing, automatic delivery upon reconnection, and verified `DELIVERED` / `READ` receipts.
+- **Message Notifications & Direct Reply**: Android `MessagingStyle` notifications for incoming messages with tap-to-open conversation and inline direct reply.
+- **16-Language Automatic Localization**: Follows your Android system language automatically (English default, French, Spanish, German, Italian, Portuguese, Dutch, Polish, Russian, Ukrainian, Turkish, Arabic, Hindi, Simplified Chinese, Japanese, Korean).
 - **Bluetooth Low Energy Discovery**: Compact, non-sensitive **BLE Advertising & GATT** discovery for nearby devices (voice traffic always travels over Classic RFCOMM; BLE-only devices are never advertised as voice-ready).
 - **End-to-End Encryption (E2EE)**:
   - **Identity**: `Ed25519` long-term keys protected via `AndroidKeyStore` (`AES-256-GCM`).
