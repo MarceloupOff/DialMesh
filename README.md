@@ -123,3 +123,13 @@ See [docs/TESTING_REPORT.md](docs/TESTING_REPORT.md) for the full test matrix.
 Copyright © 2026 **MarceloupOff**.
 
 DialMesh is open-source software licensed under the **Apache License 2.0** — see [LICENSE](LICENSE) for full terms. All third-party dependency attributions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+---
+
+## Official Signing Fingerprint
+
+Official DialMesh APKs distributed by **MarceloupOff** are signed with an RSA 4096-bit release key. You can verify any downloaded APK against this SHA-256 certificate fingerprint:
+
+```text
+SHA-256: C4:1A:CA:33:80:65:C4:E9:8F:50:BE:FC:96:68:6B:76:2A:CC:E1:02:C4:62:ED:17:B2:D6:86:EF:DE:95:B4:82
+```

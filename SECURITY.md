@@ -1,31 +1,16 @@
 # Security Policy
 
-## Security Architecture Summary
-
-DialMesh is designed for private, offline Bluetooth voice communication:
-- **Zero Internet / Zero Location Permissions**: Enforced by manifest audit tests (`AppModuleTest`).
-- **End-to-End Encryption (E2EE)**: `Ed25519` long-term identities (`AndroidKeyStore` AES-256-GCM), ephemeral `X25519` key exchange, `ChaCha20-Poly1305` AEAD with AAD binding, 128-packet sliding-window anti-replay protection, and `HKDF-SHA256` key rotation.
-- **Opaque Relays**: Application-layer relays never decrypt voice payloads and are strictly disabled by default (`opt-in`).
-- **Sanitized Diagnostics**: Logs and exported diagnostic reports pass through `LogSanitizer`.
-
-For deep technical specifications, see [docs/SECURITY.md](docs/SECURITY.md).
-
-## Supported Versions
-
-| Version | Supported |
-|---|---|
-| `3.0.x` (`v3.0-premium`) | Yes |
-| `< 3.0.0` | No |
-
 ## Reporting a Vulnerability
 
-Please **do not** report security vulnerabilities through public GitHub issues.
+DialMesh is an open-source, offline Bluetooth voice and messaging application maintained by **MarceloupOff**.
 
-Instead, report vulnerabilities privately using **GitHub Security Advisories** ("Report a vulnerability" in the Security tab of `MarceloupOff/DialMesh`).
+If you discover a security vulnerability (in encryption, Bluetooth transport, media handling, or Android permissions), please report it responsibly:
 
-Please include:
-- A clear description of the vulnerability and its potential impact (cryptography, protocol framing, Bluetooth/GATT handling, permission boundary, or DoS).
-- Steps to reproduce or a minimal proof of concept.
-- Affected Android version(s), device model(s), and DialMesh version/commit hash.
+- Open a **Private Security Advisory** on GitHub: `https://github.com/MarceloupOff/DialMesh/security/advisories/new`
+- Please do **not** publish exploit details publicly before a fix is released.
 
-We aim to acknowledge reports promptly and coordinate a fix before public disclosure.
+## Security Guarantees
+
+- **Zero Internet / Zero Location**: DialMesh does not request `INTERNET` or location permissions.
+- **End-to-End Encryption**: `X25519` + `HKDF-SHA256` + `ChaCha20-Poly1305` + `Ed25519` signatures, with keys protected by `AndroidKeyStore` (`AES-256-GCM`).
+- **Official APK Verification**: Official releases are signed exclusively with MarceloupOff's private Release signing key (SHA-256 fingerprint published in `README.md`).

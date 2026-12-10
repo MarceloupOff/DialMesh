@@ -55,11 +55,14 @@ object MediaMessageCodec {
         if (parts.size < 7) return null
         val kind = MediaKind.fromCode(parts[2]) ?: return null
         val mediaId = parts[3]
+        if (mediaId.isEmpty() || mediaId.length > 32 || !mediaId.all { it.isLetterOrDigit() || it == '_' || it == '-' }) {
+            return null
+        }
         val idxTotal = parts[4].split("/")
         if (idxTotal.size != 2) return null
         val idx = idxTotal[0].toIntOrNull() ?: return null
         val total = idxTotal[1].toIntOrNull() ?: return null
-        if (total <= 0 || idx < 0 || idx >= total) return null
+        if (total <= 0 || total > 100 || idx < 0 || idx >= total) return null
         return MediaChunkHeader(
             kind = kind,
             mediaId = mediaId,
