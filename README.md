@@ -28,6 +28,17 @@ DialMesh is a native Android communication app built with **Kotlin**, **Jetpack 
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/1_messages.png" alt="Messages" width="23%" />
+  <img src="docs/screenshots/2_contacts.png" alt="Contacts" width="23%" />
+  <img src="docs/screenshots/3_calls.png" alt="Calls" width="23%" />
+  <img src="docs/screenshots/4_settings.png" alt="Settings" width="23%" />
+</p>
+
+---
+
 ## Install & Auto-Update
 
 ### Direct APK Download
