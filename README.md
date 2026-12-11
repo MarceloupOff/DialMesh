@@ -16,7 +16,7 @@
   </p>
 
   <h3>
-    <a href="https://github.com/MarceloupOff/DialMesh/releases/latest">⬇️ Download Latest APK (v4.0.0)</a>
+    <a href="https://github.com/MarceloupOff/DialMesh/releases/latest">⬇️ Download Latest APK (v4.0.1)</a>
   </h3>
 </div>
 
@@ -52,7 +52,7 @@ You can get automatic updates directly from GitHub Releases using [Obtainium](ht
 
 ---
 
-## Key Features (v4.0.0)
+## Key Features (v4.0.1)
 
 - **Real-Time Encrypted Voice Calls**: Full-duplex voice over **Bluetooth Classic (BR/EDR RFCOMM)** powered by native **Opus 1.5.2** (16 KB ELF page-aligned for Android 15–17), with adaptive bitrate control (AIMD), FEC/PLC, and an `AdaptiveJitterBuffer`.
 - **Offline E2EE Messaging, Voice Notes & Compressed Photos**: Peer-to-peer encrypted text messages, compact AAC voice notes (up to 20s), and compressed WebP images over RFCOMM with persistent offline queueing, automatic delivery upon reconnection, and verified `DELIVERED` / `READ` receipts.

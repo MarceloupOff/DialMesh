@@ -1,0 +1,2 @@
+• Régénération officielle du wrapper Gradle 9.1.0 pour la vérification F-Droid
+• Ajout des métadonnées Fastlane (EN/FR), icône 512x512 et captures d'écran

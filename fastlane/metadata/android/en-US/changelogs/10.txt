@@ -1,0 +1,2 @@
+• Regenerated Gradle 9.1.0 wrapper jar & scripts for F-Droid reproducible verification
+• Added Fastlane metadata (EN/FR), 512x512 icon, and English app screenshots
