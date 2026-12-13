@@ -46,7 +46,7 @@ jobs:
             "cmake;3.22.1"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Cache Robolectric Android SDK artifact
         uses: actions/cache@v4
